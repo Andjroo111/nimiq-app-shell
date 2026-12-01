@@ -47,6 +47,8 @@ export interface RateAppOptions {
   theme?: ShellTheme;
   /** Called after a successful send. */
   onSubmitted?: (result: RateSubmitResult) => void;
+  /** @internal Tests drive the challenge refresh with a fake clock. */
+  clock?: RateClock;
 }
 
 /** What the corner resolves `rateApp` to: the options with app and server set. */
@@ -164,6 +166,22 @@ export function clearRateTokens(): void {
  *  treated as gone, and one is refetched well before that. */
 export const CHALLENGE_FRESH_MS = 9 * 60_000;
 export const CHALLENGE_REFRESH_MS = 8 * 60_000;
+/** How often the age check runs. A tick, not one timer per challenge: an
+ *  8 minute interval started at open drifts against `challenge.at` (set when
+ *  the fetch RETURNS), skips its first refresh, and leaves a stale challenge
+ *  from 9 to 16 minutes. Checking every minute bounds the gap to one tick,
+ *  whatever started the fetch (open, connect, an account change, a 401). */
+export const CHALLENGE_TICK_MS = 60_000;
+
+/** @internal The clock the refresh runs on. */
+export interface RateClock {
+  now(): number;
+  every(fn: () => void, ms: number): () => void;
+}
+const realClock: RateClock = {
+  now: () => Date.now(),
+  every: (fn, ms) => { const id = setInterval(fn, ms); return () => clearInterval(id); },
+};
 
 /** What `authorize()` hands back: a token on the way, or the reason there is
  *  none yet. 'not-ready' means no fresh challenge was in hand at tap time; one
@@ -181,9 +199,10 @@ type Call = { res: Response; json: Record<string, unknown> };
  *  the gesture and the popup is blocked. So the challenge is fetched AHEAD
  *  (`prefetch()`, on open, on connect, every 8 minutes), and `authorize()`
  *  calls `wallet.signMessage` before it awaits anything. */
-export function createRateClient(opts: { app: string; server: string; wallet: Wallet; now?: () => number }) {
+export function createRateClient(opts: { app: string; server: string; wallet: Wallet; now?: () => number; clock?: RateClock }) {
   const { app, server, wallet } = opts;
-  const now = opts.now ?? (() => Date.now());
+  const clock = opts.clock ?? realClock;
+  const now = opts.now ?? (() => clock.now());
   const keyFor = (): string | null =>
     wallet.account ? `${server}|${app}|${compactNimAddress(wallet.account.address)}` : null;
 
@@ -304,8 +323,16 @@ export function createRateClient(opts: { app: string; server: string; wallet: Wa
     }
   }
 
+  /** Keep a fresh challenge in hand for as long as the sheet is open: an age
+   *  check every minute, refetching once the challenge is 8 minutes old.
+   *  Returns the stop function. */
+  function startRefresh(): () => void {
+    return clock.every(() => { void prefetch(); }, CHALLENGE_TICK_MS);
+  }
+
   return {
     prefetch,
+    startRefresh,
     authorize,
     hasToken,
     /** Why the last prefetch failed, for a 'not-ready' tap. */
@@ -439,7 +466,7 @@ export function openRateAppSheet(
   ensureSheetStyles(doc, style); // .nq-fb-input and the toast
   injectStyle(RATE_STYLE_ID, RATE_SHEET_CSS, style, doc);
   const t = (key: string, p?: Record<string, string | number>): string => i18n.t(key, p);
-  const client = createRateClient({ app: options.app, server: options.server, wallet });
+  const client = createRateClient({ app: options.app, server: options.server, wallet, clock: options.clock });
   const site = (() => { try { return new URL(options.server).host; } catch { return options.server; } })();
 
   const scrim = doc.createElement('div');
@@ -638,16 +665,17 @@ export function openRateAppSheet(
     return pending;
   }
 
-  // The challenge is fetched now, and refreshed before its 10 minute TTL, so
+  // The challenge is fetched now, and kept fresh against its 10 minute TTL by
+  // a one minute age check (see CHALLENGE_TICK_MS), so
   // the tap that sends can sign without waiting on the network first.
   void client.prefetch();
-  const refresh = setInterval(() => { void client.prefetch(); }, CHALLENGE_REFRESH_MS);
+  const stopRefresh = client.startRefresh();
   const unsubscribe = wallet.onAccountChange(() => { renderFoot(); void client.prefetch(); });
 
   const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') close(); };
   function close(): void {
     clearTimeout(similarTimer);
-    clearInterval(refresh);
+    stopRefresh();
     unsubscribe();
     similarSeq++;
     scrim.remove();

@@ -17,6 +17,7 @@ import {
   RATE_SHEET_CSS,
   CHALLENGE_FRESH_MS,
   CHALLENGE_REFRESH_MS,
+  type RateClock,
 } from './rate-app';
 import { defaultReportBugRepo } from './report-bug';
 import { createI18n } from '../i18n';
@@ -622,6 +623,95 @@ describe('the sheet', () => {
     expect(document.querySelector('.nq-rate-scrim')).not.toBeNull();
     s.scrim.dispatchEvent(new Event('pointerdown', { bubbles: true }));
     expect(document.querySelector('.nq-rate-scrim')).toBeNull();
+  });
+});
+
+/** A fake clock: `every` timers fire as `advance` walks time forward, and
+ *  each tick's fetch is let settle before the next. */
+function fakeClock(start = 0) {
+  let t = start;
+  const timers: Array<{ fn: () => void; ms: number; next: number; on: boolean }> = [];
+  const clock: RateClock = {
+    now: () => t,
+    every: (fn, ms) => {
+      const timer = { fn, ms, next: t + ms, on: true };
+      timers.push(timer);
+      return () => { timer.on = false; };
+    },
+  };
+  async function advance(ms: number): Promise<void> {
+    const end = t + ms;
+    for (;;) {
+      const due = timers.filter((x) => x.on && x.next <= end).sort((a, b) => a.next - b.next)[0];
+      if (!due) break;
+      t = due.next;
+      due.next += due.ms;
+      due.fn();
+      await tick(2);
+    }
+    t = end;
+  }
+  return { clock, advance, set: (v: number) => { t = v; }, get: () => t, timers };
+}
+
+// Re-review of #36: an 8 minute interval started at open, against a challenge
+// stamped when its fetch returned, skipped the first refresh and left Send
+// "not ready" from 9 to 16 minutes.
+describe('the challenge stays fresh for as long as the sheet is open', () => {
+  test('Send at 9m30s signs immediately, with a slow first fetch', async () => {
+    const fc = fakeClock();
+    const release = holdRequests('/api/challenge');
+    const w = makeWallet();
+    openRateAppSheet(document, i18n(), w, { app: 'nimiq.cool', server: SERVER, clock: fc.clock });
+    fc.set(2_000); // the first challenge comes back 2 s after open
+    release();
+    await tick(5);
+    await fc.advance(9 * 60_000 + 30_000 - 2_000);
+    expect(fc.get()).toBe(570_000);
+    const scrim = document.querySelector('.nq-rate-scrim')!;
+    (scrim.querySelector('[data-star="5"]') as HTMLElement).click();
+    (scrim.querySelector('#nq-rate-send') as HTMLElement).click();
+    expect(w.signed).toHaveLength(1); // signed inside the tap
+    expect((scrim.querySelector('#nq-rate-msg') as HTMLElement).hidden).toBe(true); // not "Almost ready"
+    await tick(10);
+    expect(document.querySelector('.nq-rate-scrim')).toBeNull();
+    expect(calls.filter((c) => path(c) === 'GET /api/challenge').length).toBeGreaterThanOrEqual(2);
+  });
+
+  test('signMessage runs inside the tap at 9m30s (client level, same clock)', async () => {
+    const fc = fakeClock();
+    const w = makeWallet();
+    const c = createRateClient({ app: 'nimiq.cool', server: SERVER, wallet: w, clock: fc.clock });
+    const stop = c.startRefresh();
+    await c.prefetch();
+    await fc.advance(570_000);
+    const pending = c.authorize();
+    expect(w.signed).toHaveLength(1);
+    await pending;
+    stop();
+  });
+
+  test('a challenge fetched later (an account change at 5m) is kept fresh the same way', async () => {
+    const fc = fakeClock();
+    const w = makeWallet();
+    const c = createRateClient({ app: 'nimiq.cool', server: SERVER, wallet: w, clock: fc.clock });
+    const stop = c.startRefresh();
+    await fc.advance(5 * 60_000);
+    await c.prefetch(true); // what the sheet's onAccountChange does
+    await fc.advance(570_000);
+    const pending = c.authorize();
+    expect(w.signed).toHaveLength(1);
+    await pending;
+    stop();
+  });
+
+  test('closing the sheet stops the refresh', async () => {
+    const fc = fakeClock();
+    openRateAppSheet(document, i18n(), makeWallet(), { app: 'nimiq.cool', server: SERVER, clock: fc.clock });
+    await tick(5);
+    expect(fc.timers.filter((x) => x.on)).toHaveLength(1);
+    document.querySelector('.nq-rate-scrim')!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(fc.timers.filter((x) => x.on)).toHaveLength(0);
   });
 });
 
