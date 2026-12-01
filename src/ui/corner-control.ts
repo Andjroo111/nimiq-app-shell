@@ -31,6 +31,7 @@ import { fmtNim, fmtNimBalance, fmtFiat, lunaToNim, nimToLuna } from '../format/
 import { nimiqRequestLink } from '../format/request-link';
 import { BUG_ICON, openReportBugSheet, defaultReportBugRepo, REPORT_SHEET_CSS, type ReportBugOptions } from './report-bug';
 import { installReportCapture } from './report-capture';
+import { STAR_ICON, openRateAppSheet, resolveRateApp, RATE_SHEET_CSS, type RateAppOptions } from './rate-app';
 import { mountAssetList, ASSET_LIST_CSS, type AssetListHandle, type ShellAsset } from './asset-list';
 import { injectStyle, type StyleInjection } from './style-inject';
 import { createNimBalanceReader } from '../wallet/balance';
@@ -357,6 +358,21 @@ export interface CornerControlOptions {
    *
    *  `false` opts out even on a host it does recognise. */
   reportBug?: ReportBugOptions | (() => void) | false;
+  /** Wire the "Rate this app" row, directly above Report a bug. It opens a
+   *  sheet that posts a star rating, a review or an idea to nimiq.build, the
+   *  fleet's one public board (Andrew, 2026-12-01).
+   *
+   *  DEFAULTED like `reportBug`: left undefined, the app slug is derived from
+   *  the hostname by the SAME function (`defaultReportBugRepo`), and a host it
+   *  cannot place gets no row. `false` opts out. The object form names the app
+   *  (`app`) or the server (`server`, default https://nimiq.build).
+   *
+   *  A wallet is REQUIRED to rate (Andrew's rule), so the row needs a `wallet`
+   *  option and is hidden in identity mode, whose accounts have no address to
+   *  sign as. It is NOT gated on being connected: tapping Send signed out asks
+   *  the person to connect first, with what they typed kept. Shown in Nimiq
+   *  Pay too, like Report a bug, where the ambient account signs. */
+  rateApp?: RateAppOptions | false;
   /** Make the control wear the HOST's brand: eleven semantic tokens (font, the
    *  Connect colour, the act colour, their two label colours, surface, text,
    *  the face pill and its text, and the three status hues), expanded into the
@@ -1296,7 +1312,7 @@ button.nq-cc-name:focus-visible { outline:2px solid var(--nq-cc-accent, var(--ni
  *  carries the name lookup, EVM section and history CSS), the multi-asset
  *  stack, and the bug sheet. One string, so a host that passes
  *  `injectStyles: false` can ship exactly this (dist/app-shell.css is it). */
-export const MINI_WALLET_CSS = CORNER_CONTROL_CSS + ASSET_LIST_CSS + REPORT_SHEET_CSS;
+export const MINI_WALLET_CSS = CORNER_CONTROL_CSS + ASSET_LIST_CSS + REPORT_SHEET_CSS + RATE_SHEET_CSS;
 
 function ensureStyles(style: StyleInjection): void {
   injectStyle(STYLE_ID, CORNER_CONTROL_CSS, style);
@@ -2054,14 +2070,19 @@ export function mountMiniWallet(
     installReportCapture(reportBug.bot.service ?? 'https://bot.nimiq.tech');
   }
   const showSwitch = !!wallet && !identity && options.switchAccount !== false;
+  // Rate this app: derived from the hostname like the reporter, and only with
+  // a wallet that can sign (identity accounts have no address to sign as).
+  const rateApp = wallet && !identity
+    ? resolveRateApp(options.rateApp, typeof window !== 'undefined' && window.location ? window.location.hostname : null)
+    : null;
 
-  if (showSwitch || reportBug) {
+  if (showSwitch || reportBug || rateApp) {
     // ONE divider for the pair, and it has to be gated as loosely as the group's
     // most VISIBLE member. Report a bug carries no nq-cc-when-* gate (a bug on a
     // signed-out page is still a bug), so with it present the divider is
     // ungated. With only the switch row here it takes that row's gate, or a
     // signed-out menu would show a rule with nothing under it.
-    const gate = reportBug ? '' : ' nq-cc-when-connected nq-cc-when-hub';
+    const gate = reportBug || rateApp ? '' : ' nq-cc-when-connected nq-cc-when-hub';
     el('div', `nq-cc-divider${gate}`, viewMain);
   }
 
@@ -2094,6 +2115,22 @@ export function mountMiniWallet(
         /* the picker was dismissed, or the popup was blocked. Either way the
            account we already had is still the account we have. */
       }
+    });
+  }
+
+  // Rate this app sits DIRECTLY above Report a bug (the approved mock). No
+  // nq-cc-when-* gate: signed out, Send asks for a wallet instead of the row
+  // vanishing, and inside Nimiq Pay the ambient account signs.
+  if (rateApp) {
+    const row = el('button', 'nq-cc-row nq-cc-rate', viewMain);
+    row.type = 'button';
+    const glyph = el('span', 'nq-cc-cashlink-slot', row);
+    glyph.insertAdjacentHTML('beforeend', STAR_ICON);
+    const label = el('span', 'nq-cc-strong', row);
+    tNode(label, 'shell.rateApp');
+    row.addEventListener('click', () => {
+      setOpen(false);
+      openRateAppSheet(document, i18n, wallet!, options.theme ? { ...rateApp, theme: rateApp.theme ?? options.theme } : rateApp, styleOpts);
     });
   }
 

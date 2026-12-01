@@ -302,6 +302,22 @@ export {
   type FeedbackInput,
   type SubmitFeedbackResult,
 } from './ui/report-bug';
+// Rate this app: the corner wires the row from `rateApp`; these are for hosts
+// with another entry point.
+export {
+  openRateAppSheet,
+  createRateClient,
+  defaultRateApp,
+  shortAddress,
+  validateRateInput,
+  splitIdea,
+  RATE_SERVER,
+  type RateAppOptions,
+  type RateInput,
+  type RateKind,
+  type RateSubmitResult,
+  type SimilarPost,
+} from './ui/rate-app';
 export {
   installReportCapture,
   clearReportCapture,

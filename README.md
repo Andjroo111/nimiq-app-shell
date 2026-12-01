@@ -744,6 +744,47 @@ else, and it is the host's call because only the host knows when that moment is.
 
 ---
 
+### Rate this app
+
+A **Rate this app** row sits directly above **Report a bug**. It opens a sheet
+with five stars, a Review | Idea toggle and a text box, and posts to
+[nimiq.build](https://nimiq.build), the fleet's one public board for ratings and
+ideas.
+
+| option | does |
+|---|---|
+| left undefined | app slug derived from the hostname by `defaultReportBugRepo()`, the same function the bug row uses; no match, no row |
+| `rateApp: false` | no row |
+| `rateApp: { app, server }` | names the slug, or a server other than `https://nimiq.build` |
+
+```ts
+mountMiniWallet(slot, { wallet, i18n, rateApp: { app: 'nimiq.cool' } });
+```
+
+| tab | sends |
+|---|---|
+| Review | `PUT /api/apps/:app/rating { stars, text?, anonymous }`; a star is required |
+| Idea | `POST /api/apps/:app/posts { kind: 'idea', title, body?, anonymous }`; stars tapped here go as a stars-only rating |
+| Me too | `POST /api/posts/:id/vote` on an idea from "Already asked" |
+
+How it behaves:
+
+- **A wallet is required.** The row needs a `wallet` option and is hidden in
+  identity mode. Signed out, Send says to connect first and turns into Connect
+  wallet; the text stays. After connecting, one more tap sends.
+- **Sign-in is a signature.** `GET /api/challenge`, `wallet.signMessage(message)`,
+  `POST /api/session`. The token lives in memory for the page's lifetime, never
+  in localStorage, so one signature per visit covers every write. A 401 signs
+  once more.
+- **No full address is ever painted.** The sheet shows `NQ12 ... AB34` or
+  Anonymous, the board's own display rule.
+- **Similar ideas** load while typing on the Idea tab (400 ms debounce, 4
+  characters, public read, no signature).
+- **Errors stay inside the sheet** with the text intact, like Report a bug.
+- **Shown inside Nimiq Pay too**, like Report a bug; the ambient account signs.
+
+`openRateAppSheet` and `createRateClient` are exported for another entry point.
+
 ### The send and receive screens (v0.20.0)
 
 Both are the wallet's own, ported from the `nq` registry rather than approximated.

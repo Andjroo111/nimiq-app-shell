@@ -10,6 +10,7 @@ import { Window } from 'happy-dom';
 import { mountMiniWallet, CORNER_CONTROL_CSS, MINI_WALLET_CSS, type CornerControlOptions } from './corner-control';
 import { ASSET_LIST_CSS } from './asset-list';
 import { REPORT_SHEET_CSS } from './report-bug';
+import { RATE_SHEET_CSS } from './rate-app';
 import { MINI_WALLET_CSS as FROM_INDEX } from '../index';
 import { createEvmWallet, METAMASK_RDNS, type Eip1193Provider } from '../evm';
 import { createI18n } from '../i18n';
@@ -154,8 +155,8 @@ describe('injectStyles: false', () => {
 });
 
 describe('MINI_WALLET_CSS', () => {
-  test('is the three component strings, and the index exports the same one', () => {
-    expect(MINI_WALLET_CSS).toBe(CORNER_CONTROL_CSS + ASSET_LIST_CSS + REPORT_SHEET_CSS);
+  test('is the four component strings, and the index exports the same one', () => {
+    expect(MINI_WALLET_CSS).toBe(CORNER_CONTROL_CSS + ASSET_LIST_CSS + REPORT_SHEET_CSS + RATE_SHEET_CSS);
     expect(FROM_INDEX).toBe(MINI_WALLET_CSS);
     expect(MINI_WALLET_CSS.length).toBeGreaterThan(10_000);
   });
@@ -165,6 +166,7 @@ describe('MINI_WALLET_CSS', () => {
       '.nq-cc {', // corner-control
       '.nq-al {', // asset-list
       '.nq-fb-scrim {', // report-bug sheet
+      '.nq-rate-card {', // rate-app sheet
       '.nq-cc-evm-label', // evm-section
       '.nq-cc-view-history', // history-view
       '.nq-cc-addr-is-name', // name-lookup
