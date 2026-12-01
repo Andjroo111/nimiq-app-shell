@@ -726,7 +726,7 @@ window.fetch = async (input, init = {}) => {
   log('info', `stub ${method} ${u.pathname}${u.search}`, body ?? '');
   if (radio('rate') === 'fail' && method !== 'GET') return json(503, { error: 'unavailable' });
   if (u.pathname === '/api/challenge') {
-    const nonce = Math.random().toString(16).slice(2, 10);
+    const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
     return json(200, { nonce, message: `nimiq.build sign-in\napp: ${u.searchParams.get('app')}\nnonce: ${nonce}` });
   }
   if (u.pathname === '/api/session') return json(200, { token: 'stub-token', display: 'NQ12 ... AB34' });

@@ -781,6 +781,9 @@ How it behaves:
   identity mode. Signed out, the line under Send reads "Connect a wallet to
   post. It's free." and the first tap turns Send into Connect wallet, with no
   second message; the text stays. After connecting, one more tap sends.
+- **Only our own sign-in text is signed.** The rating sheet signs only
+  nimiq.build's own sign-in text for this app; any other challenge is refused.
+  The session POST carries the wallet's `prefix`.
 - **Sign-in is a signature, made inside the tap.** The challenge is fetched
   when the sheet opens (and when an account connects), refreshed every 8
   minutes against its 10 minute TTL, and the Hub client is loaded at the same

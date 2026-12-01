@@ -190,6 +190,22 @@ export type Authorization = Promise<string | { error: string }> | 'not-connected
 
 type Call = { res: Response; json: Record<string, unknown> };
 
+/** The nonce nimiq.build issues: randomBytes(16) as lowercase hex
+ *  (nimiq.build src/auth.ts, HEX_NONCE). Nothing else is a nonce. */
+export const CHALLENGE_NONCE = /^[0-9a-f]{32}$/;
+
+/** The ONLY text this client will ever ask a wallet to sign, built from our
+ *  own slug and the server's nonce, or null when the nonce is not one.
+ *
+ *  SECURITY. The rating sheet signs only nimiq.build's own sign-in text for
+ *  this app; any other challenge is refused. The server's message must equal
+ *  this, compared with ===, before signMessage, and signMessage is handed this
+ *  string, never the server's. */
+export function expectedChallenge(app: string, nonce: unknown): string | null {
+  if (typeof nonce !== 'string' || !CHALLENGE_NONCE.test(nonce)) return null;
+  return `nimiq.build sign-in\napp: ${app}\nnonce: ${nonce}`;
+}
+
 /** The client half of the contract. Pure network code: no DOM, so the tests
  *  drive it with a stubbed fetch and a stub wallet.
  *
@@ -240,9 +256,14 @@ export function createRateClient(opts: { app: string; server: string; wallet: Wa
     inflight = (async () => {
       try {
         const ch = await call('GET', `/api/challenge?app=${encodeURIComponent(app)}`);
-        if (ch.res.ok && typeof ch.json.message === 'string') {
-          challenge = { nonce: ch.json.nonce, message: ch.json.message, at: now() };
+        const expected = expectedChallenge(app, ch.json.nonce);
+        if (ch.res.ok && expected !== null && ch.json.message === expected) {
+          challenge = { nonce: ch.json.nonce, message: expected, at: now() };
           lastPrefetchError = null;
+        } else if (ch.res.ok) {
+          // A challenge that is not exactly ours is never signed.
+          challenge = null;
+          lastPrefetchError = 'shell.rateErrSign';
         } else {
           lastPrefetchError = errorKey(ch.res.status, ch.json);
         }
@@ -271,9 +292,15 @@ export function createRateClient(opts: { app: string; server: string; wallet: Wa
     }
     const ch = challenge;
     challenge = null; // single use, whatever happens next
+    // Checked again at the last moment, so no path can reach signMessage with
+    // a text we did not build ourselves.
+    const expected = expectedChallenge(app, ch.nonce);
+    if (expected === null || ch.message !== expected) {
+      return Promise.resolve({ error: 'shell.rateErrSign' });
+    }
     let signing: Promise<Awaited<ReturnType<Wallet['signMessage']>>>;
     try {
-      signing = wallet.signMessage(ch.message);
+      signing = wallet.signMessage(expected);
     } catch (e) {
       signing = Promise.reject(e);
     }
@@ -290,6 +317,9 @@ export function createRateClient(opts: { app: string; server: string; wallet: Wa
           nonce: ch.nonce,
           publicKey: signed.publicKeyHex,
           signature: signed.signatureHex,
+          // Which envelope the wallet used ('unknown' from Nimiq Pay); the
+          // server picks the verifier from it (nimiq.build envelopesFor).
+          prefix: signed.prefix,
         });
         const token = session.json.token;
         if (!session.res.ok || typeof token !== 'string') {

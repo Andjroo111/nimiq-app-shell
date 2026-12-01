@@ -49,7 +49,7 @@ page for a while.
 
 | Release | What |
 | --- | --- |
-| v0.35.1 | v0.35.0 failed nimiq.tips' typecheck: `[...querySelectorAll()]` needs `DOM.Iterable`, which tips' tsconfig lacks. `Array.from` now, plus `src/contracts/no-dom-iterable.test.ts`, which compiles `src/` with lib `["ES2022", "DOM"]` inside `bun test`. Consumers compile our source under THEIR tsconfig. |
+| v0.35.1 | Security: the rating sheet now signs only nimiq.build's own sign-in text for this app; any other challenge is refused. `/api/session` gets the wallet's `prefix`. Also: v0.35.0 failed nimiq.tips' typecheck: `[...querySelectorAll()]` needs `DOM.Iterable`, which tips' tsconfig lacks. `Array.from` now, plus `src/contracts/no-dom-iterable.test.ts`, which compiles `src/` with lib `["ES2022", "DOM"]` inside `bun test`. Consumers compile our source under THEIR tsconfig. |
 | v0.35.0 (#36, #37) | "Rate this app" row and sheet posting to nimiq.build (`rateApp`), `Wallet.prepareSigning()`, and `HubBackend.signMessage` opening its popup inside the tap. See CHANGELOG.md, which starts here. Tag only once nimiq.build is live on its domain: the row calls it from every fleet host. |
 
 ## Shipped 2026-09-22 (E1-NIMIQ, wallet layer)
