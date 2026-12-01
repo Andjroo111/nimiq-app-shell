@@ -406,8 +406,7 @@ export const RATE_SHEET_CSS = `
   .nq-rate-scrim { align-items:center; padding:16px; }
   .nq-rate-card { border-radius:16px; padding-bottom:20px; }
 }
-.nq-rate-title { margin:0; font-size:21px; font-weight:800; line-height:1.2; }
-.nq-rate-sub { margin:4px 0 14px; font-size:15px; color:var(--nq-cc-menu-muted, rgba(31,35,72,.6)); }
+.nq-rate-title { margin:0 0 14px; font-size:21px; font-weight:800; line-height:1.2; }
 .nq-rate-stars { display:flex; gap:4px; margin:0 0 14px -4px; }
 .nq-rate-star { width:46px; height:46px; padding:4px; border:none; border-radius:8px; background:none;
   cursor:pointer; color:var(--nq-cc-menu-line, rgba(31,35,72,.15)); }
@@ -448,7 +447,7 @@ export const RATE_SHEET_CSS = `
   cursor:pointer; font-family:inherit; font-size:17px; font-weight:700; }
 .nq-rate-send[disabled] { opacity:.6; cursor:default; }
 .nq-rate-foot { margin:10px 0 0; text-align:center; font-size:13px; line-height:1.4;
-  color:var(--nq-cc-menu-muted, rgba(31,35,72,.55)); }
+  color:var(--nq-cc-menu-muted, rgba(31,35,72,.55)); text-wrap:balance; }
 .nq-rate-star:focus-visible, .nq-rate-seg-btn:focus-visible, .nq-rate-metoo:focus-visible,
 .nq-rate-send:focus-visible { outline:2px solid var(--nq-cc-accent, var(--nimiq-light-blue, #0582ca)); outline-offset:2px; }
 `;
@@ -467,7 +466,6 @@ export function openRateAppSheet(
   injectStyle(RATE_STYLE_ID, RATE_SHEET_CSS, style, doc);
   const t = (key: string, p?: Record<string, string | number>): string => i18n.t(key, p);
   const client = createRateClient({ app: options.app, server: options.server, wallet, clock: options.clock });
-  const site = (() => { try { return new URL(options.server).host; } catch { return options.server; } })();
 
   const scrim = doc.createElement('div');
   scrim.id = 'nq-rate-scrim';
@@ -478,8 +476,7 @@ export function openRateAppSheet(
     `aria-label="${escapeHtml(t('shell.rateStars', { n }))}">${STAR_FILLED}</button>`).join('');
   scrim.innerHTML = `
     <div class="nq-rate-card" role="dialog" aria-modal="true" aria-labelledby="nq-rate-title">
-      <h2 class="nq-rate-title" id="nq-rate-title">${escapeHtml(t('shell.rateHow', { app: options.app }))}</h2>
-      <p class="nq-rate-sub">${escapeHtml(t('shell.rateSub'))}</p>
+      <h2 class="nq-rate-title" id="nq-rate-title">${escapeHtml(t('shell.rateHow'))}</h2>
       <div class="nq-rate-stars" role="radiogroup" aria-label="${escapeHtml(t('shell.rateApp'))}">${stars}</div>
       <div class="nq-rate-seg">
         <button type="button" class="nq-rate-seg-btn" data-kind="review" aria-pressed="true">${escapeHtml(t('shell.rateReview'))}</button>
@@ -531,7 +528,7 @@ export function openRateAppSheet(
       return;
     }
     const name = anonEl.checked ? t('shell.rateAnonymous') : shortAddress(account.address);
-    footEl.textContent = t('shell.rateSignedAs', { name, site });
+    footEl.textContent = t('shell.rateSignedAs', { name });
   }
 
   function paintStars(): void {

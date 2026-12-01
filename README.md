@@ -765,7 +765,7 @@ mountMiniWallet(slot, { wallet, i18n, rateApp: { app: 'nimiq.cool' } });
 |---|---|
 | Review | `PUT /api/apps/:app/rating { stars, text?, anonymous }`; a star is required |
 | Idea | `POST /api/apps/:app/posts { kind: 'idea', title, body?, anonymous }`; title is the first line, or the whole text when that line is under 3 characters; stars tapped here go as `{ stars }` |
-| Me too | `POST /api/posts/:id/vote` on an idea from "Already asked" |
+| Me too | `POST /api/posts/:id/vote` on an idea from "Already suggested" |
 
 How it behaves:
 
