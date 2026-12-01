@@ -110,6 +110,14 @@ path is interop-verified against `@nimiq-captcha/core`'s signed-message verifier
 (the Nimiq `"\x16Nimiq Signed Message:\n"` prefix convention); pass the
 verifier's canonical challenge string **unmodified**.
 
+**Signing inside a tap (v0.35.0).** Safari blocks a popup a page opens after an
+`await`, and the Hub signs in a popup. Call `wallet.prepareSigning()` ahead of
+time (it loads the Hub client, a dynamic import); after that,
+`wallet.signMessage()` opens the Hub popup in the same tick it is called, so a
+call made synchronously in a click handler keeps the gesture. Fetch whatever
+you sign (a server challenge) before the tap, not inside it. Optional on
+`Wallet`; the mini-app backend has nothing to load.
+
 The mini-app SDK returns the serialized transaction (not a hash), so in miniapp
 mode `txHash` carries that serialized form and `serializedTx` is set too, callers
 always get a non-empty handle.
@@ -744,7 +752,7 @@ else, and it is the host's call because only the host knows when that moment is.
 
 ---
 
-### Rate this app
+### Rate this app (v0.35.0)
 
 A **Rate this app** row sits directly above **Report a bug**. It opens a sheet
 with five stars, a Review | Idea toggle and a text box, and posts to
