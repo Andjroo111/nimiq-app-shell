@@ -45,6 +45,12 @@ slow read, an unpriced asset, and the three send outcomes.
 route makes `page.goto` time out while curl works fine, which reads as a broken
 page for a while.
 
+## Shipped 2026-12-01
+
+| Release | What |
+| --- | --- |
+| v0.35.0 (#36, #37) | "Rate this app" row and sheet posting to nimiq.build (`rateApp`), `Wallet.prepareSigning()`, and `HubBackend.signMessage` opening its popup inside the tap. See CHANGELOG.md, which starts here. Tag only once nimiq.build is live on its domain: the row calls it from every fleet host. |
+
 ## Shipped 2026-09-22 (E1-NIMIQ, wallet layer)
 
 | PR / tag | what |

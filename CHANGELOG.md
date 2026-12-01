@@ -1,0 +1,22 @@
+# Changelog
+
+Started at v0.35.0. Earlier releases are in the git log (`release:` commits) and in
+docs/NEXT-SESSION.md.
+
+## v0.35.0
+
+| Change | What it does for an app |
+|---|---|
+| "Rate this app" row and sheet | A row directly above Report a bug opens a sheet with five stars, a Review or Idea toggle, "Already suggested" ideas with a Me too vote, and an anonymous switch. It posts to nimiq.build, the fleet's public board for ratings and ideas, signed with the person's wallet. A full address is never shown: `NQ12 ... AB34` or Anonymous. |
+| `rateApp` option on `mountMiniWallet` | Left undefined, the app slug is derived from the hostname by the same function as `reportBug`, and an unknown host gets no row. `false` opts out. `{ app, server }` overrides; the server defaults to `https://nimiq.build`. Hidden without a `wallet` and for identity accounts. |
+| `Wallet.prepareSigning()` | New, optional. Loads what `signMessage` would load on first use (the Hub client), so a later `signMessage` inside a tap needs no await. |
+| `HubBackend.signMessage` | Opens the Hub popup inside the tap once the client is loaded, instead of after an await that Safari treats as outside the gesture. Same result shape. |
+| Strings | 22 new `shell.rate*` keys in all 13 locales (the 12 non-English ones machine translated). |
+| CSS | `RATE_SHEET_CSS`, included in `MINI_WALLET_CSS` and dist/app-shell.css. No style attributes; `styleNonce` reaches it. |
+
+Exports added: `openRateAppSheet`, `createRateClient`, `defaultRateApp`, `shortAddress`,
+`validateRateInput`, `splitIdea`, `RATE_SERVER` and the `RateAppOptions`, `RateInput`,
+`RateKind`, `RateSubmitResult`, `SimilarPost` types.
+
+For a fleet app nothing needs wiring: on a fleet hostname the row appears once nimiq.build
+lists the app in its `APPS` and `ALLOWED_ORIGINS`.
