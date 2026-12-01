@@ -1416,6 +1416,12 @@ The DOM-level tests use `happy-dom`. Most of the suite pins SHAPE rather than
 rendering, but the mini wallet's balance stack has real mount behaviour that a
 type test cannot reach, and did ship a bug there once.
 
+**Consumers compile our source.** A fleet app imports `src/` as TypeScript, under its own
+tsconfig, so `src/` must build with lib `["ES2022", "DOM"]` and no `DOM.Iterable`: iterate
+a NodeList with `Array.from` or `.forEach`, never `for...of` or a spread.
+`src/contracts/no-dom-iterable.test.ts` runs that compile (`tsconfig.no-dom-iterable.json`)
+in `bun test`. v0.35.0 broke nimiq.tips this way.
+
 ## License
 
 MIT

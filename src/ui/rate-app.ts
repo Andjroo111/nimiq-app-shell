@@ -505,8 +505,11 @@ export function openRateAppSheet(
   const countEl = q<HTMLElement>('#nq-rate-count');
   const similarBox = q<HTMLElement>('#nq-rate-similar');
   const similarList = q<HTMLElement>('#nq-rate-similar-list');
-  const starBtns = [...scrim.querySelectorAll<HTMLButtonElement>('.nq-rate-star')];
-  const segBtns = [...scrim.querySelectorAll<HTMLButtonElement>('.nq-rate-seg-btn')];
+  // Array.from, never a spread or for-of over a NodeList: that needs the
+  // DOM.Iterable lib, and a fleet app whose tsconfig lacks it fails to
+  // typecheck the shell (nimiq.tips, v0.35.0). no-dom-iterable.test.ts guards it.
+  const starBtns = Array.from(scrim.querySelectorAll<HTMLButtonElement>('.nq-rate-star'));
+  const segBtns = Array.from(scrim.querySelectorAll<HTMLButtonElement>('.nq-rate-seg-btn'));
 
   let starCount = 0;
   let kind: RateKind = 'review';

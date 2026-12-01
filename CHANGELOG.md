@@ -3,6 +3,13 @@
 Started at v0.35.0. Earlier releases are in the git log (`release:` commits) and in
 docs/NEXT-SESSION.md.
 
+## v0.35.1
+
+| Change | What it does for an app |
+|---|---|
+| `rate-app.ts` iterates NodeLists with `Array.from` | The shell typechecks again in apps whose tsconfig has no `DOM.Iterable` lib (nimiq.tips failed its v0.35.0 bump with TS2488). No behaviour change. |
+| Guard test | `bun test` now compiles `src/` with lib `["ES2022", "DOM"]` only, so a spread or `for...of` over a NodeList fails here, not in a fleet app. |
+
 ## v0.35.0
 
 | Change | What it does for an app |
