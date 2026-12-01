@@ -765,13 +765,14 @@ mountMiniWallet(slot, { wallet, i18n, rateApp: { app: 'nimiq.cool' } });
 |---|---|
 | Review | `PUT /api/apps/:app/rating { stars, text?, anonymous }`; a star is required |
 | Idea | `POST /api/apps/:app/posts { kind: 'idea', title, body?, anonymous }`; title is the first line, or the whole text when that line is under 3 characters; stars tapped here go as `{ stars }` |
-| Me too | `POST /api/posts/:id/vote` on an idea from "Already asked" |
+| Me too | `POST /api/posts/:id/vote` on an idea from "Already suggested" |
 
 How it behaves:
 
 - **A wallet is required.** The row needs a `wallet` option and is hidden in
-  identity mode. Signed out, Send says to connect first and turns into Connect
-  wallet; the text stays. After connecting, one more tap sends.
+  identity mode. Signed out, the line under Send reads "Connect a wallet to
+  post. It's free." and the first tap turns Send into Connect wallet, with no
+  second message; the text stays. After connecting, one more tap sends.
 - **Sign-in is a signature, made inside the tap.** The challenge is fetched
   when the sheet opens (and when an account connects), refreshed every 8
   minutes against its 10 minute TTL, and the Hub client is loaded at the same

@@ -80,9 +80,10 @@ afterEach(() => {
   globalThis.fetch = realFetch;
 });
 
-function makeWallet(connected = true, sign: 'ok' | 'decline' = 'ok'): Wallet & { signed: string[] } {
+function makeWallet(connected = true, sign: 'ok' | 'decline' = 'ok'): Wallet & { signed: string[]; connectElsewhere: () => void } {
   let account: { address: string; label: string } | null = connected ? { address: ME, label: 'Me' } : null;
   const signed: string[] = [];
+  const listeners = new Set<(a: typeof account) => void>();
   return {
     mode: 'hub',
     get account() { return account; },
@@ -94,10 +95,12 @@ function makeWallet(connected = true, sign: 'ok' | 'decline' = 'ok'): Wallet & {
       signed.push(message);
       return { address: ME, message, publicKeyHex: 'ab'.repeat(32), signatureHex: 'cd'.repeat(64), prefix: 'signed-message' };
     },
-    onAccountChange: () => () => {},
+    onAccountChange: (cb: (a: typeof account) => void) => { listeners.add(cb); return () => listeners.delete(cb); },
     disconnect: () => { account = null; },
+    /** A connect from outside the sheet, e.g. the corner menu. */
+    connectElsewhere: () => { account = { address: ME, label: 'Me' }; for (const cb of listeners) cb(account); },
     signed,
-  } as unknown as Wallet & { signed: string[] };
+  } as unknown as Wallet & { signed: string[]; connectElsewhere: () => void };
 }
 
 const i18n = () => createI18n({ locales: mergeLocales(shellLocales), fallback: 'en', initial: 'en' });
@@ -187,7 +190,7 @@ describe('the menu row', () => {
     const host = mount(both);
     (host.querySelector('.nq-cc-rate') as HTMLElement).click();
     expect(document.querySelector('.nq-rate-scrim')).not.toBeNull();
-    expect(document.querySelector('#nq-rate-title')!.textContent).toBe('How is nimiq.cool?');
+    expect(document.querySelector('#nq-rate-title')!.textContent).toBe("How's your experience?");
   });
 });
 
@@ -250,7 +253,7 @@ describe('pure helpers', () => {
 
   test('every string the sheet uses exists in every locale', () => {
     const keys = Object.keys(shellLocales.en as Record<string, string>).filter((k) => k.startsWith('shell.rate'));
-    expect(keys.length).toBeGreaterThanOrEqual(24);
+    expect(keys.length).toBeGreaterThanOrEqual(22); // rateSub and rateConnectFirst removed with the approved copy
     for (const [loc, m] of Object.entries(shellLocales)) {
       for (const k of keys) expect((m as Record<string, string>)[k], `${loc}:${k}`).toBeDefined();
     }
@@ -531,8 +534,11 @@ describe('the sheet', () => {
     s.text.value = 'keep me';
     s.send.click();
     await tick(5);
-    expect(s.msg.textContent).toContain('Connect your wallet first');
+    expect(s.msg.hidden).toBe(true); // the line under Send already says it
     expect(s.send.textContent).toBe('Connect wallet');
+    // Said exactly once on the sheet, not twice.
+    const said = (document.querySelector('.nq-rate-scrim')!.textContent ?? '').split("Connect a wallet to post. It's free.").length - 1;
+    expect(said).toBe(1);
     // Only the challenge prefetch (it is not tied to an account): nothing signed or written.
     expect(calls.map(path)).toEqual(['GET /api/challenge']);
     s.send.click(); // now it connects, and stops there
@@ -544,14 +550,29 @@ describe('the sheet', () => {
     expect(calls.map(path).every((p) => p === 'GET /api/challenge')).toBe(true); // ready for the next tap
   });
 
+  test('connecting from the corner menu after the first tap turns the button back to Send', async () => {
+    const s = openSheet(makeWallet(false));
+    s.star(4).click();
+    s.send.click();
+    expect(s.send.textContent).toBe('Connect wallet');
+    s.wallet.connectElsewhere();
+    expect(s.send.textContent).toBe('Send');
+    expect(s.foot.textContent).toBe('Posts publicly as NQ53 ... 714B');
+    await tick(5);
+    s.send.click(); // a real send now, not a second connect
+    expect(s.wallet.signed).toHaveLength(1);
+    await tick(10);
+    expect(document.querySelector('.nq-rate-scrim')).toBeNull();
+  });
+
   test('the full address is never painted; the short form or Anonymous is', () => {
     const s = openSheet();
     const text = () => document.body.textContent ?? '';
     const html = () => document.body.innerHTML;
-    expect(s.foot.textContent).toBe('Signed with your wallet. Shown as NQ53 ... 714B on fb.test');
+    expect(s.foot.textContent).toBe('Posts publicly as NQ53 ... 714B');
     s.anon.checked = true;
     s.anon.dispatchEvent(new Event('change'));
-    expect(s.foot.textContent).toBe('Signed with your wallet. Shown as Anonymous on fb.test');
+    expect(s.foot.textContent).toBe('Posts publicly as Anonymous');
     for (const full of [ME, ME_COMPACT]) {
       expect(text().includes(full)).toBe(false);
       expect(html().includes(full)).toBe(false);
@@ -714,6 +735,58 @@ describe('the challenge stays fresh for as long as the sheet is open', () => {
     expect(fc.timers.filter((x) => x.on)).toHaveLength(0);
   });
 });
+
+describe('the approved copy (Andrew, 2026-12-01)', () => {
+  test('title has no app name, and there is no subtitle in markup or in any locale', () => {
+    openSheet();
+    expect(document.querySelector('#nq-rate-title')!.textContent).toBe("How's your experience?");
+    expect(document.querySelector('.nq-rate-sub')).toBeNull();
+    expect(RATE_SHEET_CSS).not.toContain('.nq-rate-sub');
+    for (const [loc, m] of Object.entries(shellLocales)) {
+      expect((m as Record<string, string>)['shell.rateSub'], loc).toBeUndefined();
+      expect((m as Record<string, string>)['shell.rateConnectFirst'], loc).toBeUndefined();
+    }
+  });
+
+  test('the line under Send is one short sentence, balanced if it ever wraps', () => {
+    const s = openSheet();
+    expect(s.foot.textContent).toBe('Posts publicly as NQ53 ... 714B');
+    expect(RATE_SHEET_CSS).toMatch(/\.nq-rate-foot \{[^}]*text-wrap:balance/);
+    const out = openSheetSignedOut();
+    expect(out.textContent).toBe("Connect a wallet to post. It's free.");
+  });
+
+  test('placeholders, labels and the thanks toast', async () => {
+    const s = openSheet();
+    expect(s.text.placeholder).toBe("What works? What's missing?");
+    s.kind('idea').click();
+    expect(s.text.placeholder).toBe('What should we add?');
+    expect(document.querySelector('.nq-rate-similar-head')!.textContent).toBe('Already suggested');
+    expect(document.querySelector('.nq-rate-anon')!.textContent).toBe('Post anonymously');
+    s.kind('review').click();
+    await tick(5);
+    s.star(5).click();
+    s.send.click();
+    await tick(10);
+    expect(document.querySelector('.nq-fb-toast')!.textContent).toBe('Thanks! Posted.');
+  });
+
+  test('no shipped rate string carries an em or en dash', () => {
+    for (const [loc, m] of Object.entries(shellLocales)) {
+      for (const [k, v] of Object.entries(m as Record<string, string>)) {
+        if (k.startsWith('shell.rate')) expect(/[\u2013\u2014]/.test(v), `${loc}:${k}`).toBe(false);
+      }
+    }
+  });
+});
+
+/** A signed-out sheet's foot line, in its own document so it does not collide
+ *  with an open one. */
+function openSheetSignedOut(): HTMLElement {
+  document.querySelector('.nq-rate-scrim')?.remove();
+  openRateAppSheet(document, i18n(), makeWallet(false), { app: 'nimiq.cool', server: SERVER });
+  return document.querySelector('#nq-rate-foot') as HTMLElement;
+}
 
 describe('strict CSP', () => {
   test('MINI_WALLET_CSS carries the rate sheet', () => {
