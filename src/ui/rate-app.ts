@@ -669,7 +669,17 @@ export function openRateAppSheet(
   // the tap that sends can sign without waiting on the network first.
   void client.prefetch();
   const stopRefresh = client.startRefresh();
-  const unsubscribe = wallet.onAccountChange(() => { renderFoot(); void client.prefetch(); });
+  // An account can arrive from outside the sheet (the corner menu's Connect).
+  // Then Send is Send again: a button saying "Connect wallet" to someone who
+  // is connected is the menu and the sheet disagreeing.
+  const unsubscribe = wallet.onAccountChange((account) => {
+    if (account && askedToConnect) {
+      askedToConnect = false;
+      sendBtn.textContent = t('shell.fbSend');
+    }
+    renderFoot();
+    void client.prefetch();
+  });
 
   const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') close(); };
   function close(): void {

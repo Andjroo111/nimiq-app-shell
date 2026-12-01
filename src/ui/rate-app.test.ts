@@ -80,9 +80,10 @@ afterEach(() => {
   globalThis.fetch = realFetch;
 });
 
-function makeWallet(connected = true, sign: 'ok' | 'decline' = 'ok'): Wallet & { signed: string[] } {
+function makeWallet(connected = true, sign: 'ok' | 'decline' = 'ok'): Wallet & { signed: string[]; connectElsewhere: () => void } {
   let account: { address: string; label: string } | null = connected ? { address: ME, label: 'Me' } : null;
   const signed: string[] = [];
+  const listeners = new Set<(a: typeof account) => void>();
   return {
     mode: 'hub',
     get account() { return account; },
@@ -94,10 +95,12 @@ function makeWallet(connected = true, sign: 'ok' | 'decline' = 'ok'): Wallet & {
       signed.push(message);
       return { address: ME, message, publicKeyHex: 'ab'.repeat(32), signatureHex: 'cd'.repeat(64), prefix: 'signed-message' };
     },
-    onAccountChange: () => () => {},
+    onAccountChange: (cb: (a: typeof account) => void) => { listeners.add(cb); return () => listeners.delete(cb); },
     disconnect: () => { account = null; },
+    /** A connect from outside the sheet, e.g. the corner menu. */
+    connectElsewhere: () => { account = { address: ME, label: 'Me' }; for (const cb of listeners) cb(account); },
     signed,
-  } as unknown as Wallet & { signed: string[] };
+  } as unknown as Wallet & { signed: string[]; connectElsewhere: () => void };
 }
 
 const i18n = () => createI18n({ locales: mergeLocales(shellLocales), fallback: 'en', initial: 'en' });
@@ -545,6 +548,21 @@ describe('the sheet', () => {
     expect(s.text.value).toBe('keep me');
     expect(s.wallet.signed).toHaveLength(0);
     expect(calls.map(path).every((p) => p === 'GET /api/challenge')).toBe(true); // ready for the next tap
+  });
+
+  test('connecting from the corner menu after the first tap turns the button back to Send', async () => {
+    const s = openSheet(makeWallet(false));
+    s.star(4).click();
+    s.send.click();
+    expect(s.send.textContent).toBe('Connect wallet');
+    s.wallet.connectElsewhere();
+    expect(s.send.textContent).toBe('Send');
+    expect(s.foot.textContent).toBe('Posts publicly as NQ53 ... 714B');
+    await tick(5);
+    s.send.click(); // a real send now, not a second connect
+    expect(s.wallet.signed).toHaveLength(1);
+    await tick(10);
+    expect(document.querySelector('.nq-rate-scrim')).toBeNull();
   });
 
   test('the full address is never painted; the short form or Anonymous is', () => {
