@@ -15,6 +15,7 @@ import {
   validateRateInput,
   openRateAppSheet,
   RATE_SHEET_CSS,
+  expectedChallenge,
   CHALLENGE_FRESH_MS,
   CHALLENGE_REFRESH_MS,
   type RateClock,
@@ -27,6 +28,7 @@ import type { Wallet } from '../wallet';
 const ME = 'NQ53 VN1C MLA8 YNXD 7HR1 CDYK DHHF GN7Q 714B';
 const ME_COMPACT = ME.replace(/ /g, '');
 const SERVER = 'https://fb.test';
+const NONCE = '0123456789abcdef0123456789abcdef';
 const KEYS = ['window', 'document', 'HTMLElement', 'navigator', 'localStorage', 'getComputedStyle', 'Event', 'KeyboardEvent'] as const;
 
 let saved: Record<string, unknown> = {};
@@ -39,7 +41,7 @@ let routes: Record<string, (c: Call) => { status?: number; json?: unknown }> = {
 
 function defaultRoutes(): typeof routes {
   return {
-    'GET /api/challenge': () => ({ json: { nonce: 'n1', message: 'nimiq.build sign-in\napp: nimiq.cool\nnonce: n1' } }),
+    'GET /api/challenge': () => ({ json: { nonce: NONCE, message: `nimiq.build sign-in\napp: nimiq.cool\nnonce: ${NONCE}` } }),
     'POST /api/session': () => ({ json: { token: 'tok-1', display: 'NQ53 ... 714B' } }),
     'PUT /api/apps/nimiq.cool/rating': () => ({ json: { rating: {} } }),
     'POST /api/apps/nimiq.cool/posts': () => ({ json: { post: { id: 'p9' } } }),
@@ -282,8 +284,8 @@ describe('the wire format (nimiq.build v1)', () => {
     expect(r.ok).toBe(true);
     expect(calls.map(path)).toEqual(['GET /api/challenge', 'POST /api/session', 'PUT /api/apps/nimiq.cool/rating']);
     expect(new URL(calls[0]!.url).searchParams.get('app')).toBe('nimiq.cool');
-    expect(w.signed).toEqual(['nimiq.build sign-in\napp: nimiq.cool\nnonce: n1']);
-    expect(calls[1]!.body).toEqual({ nonce: 'n1', publicKey: 'ab'.repeat(32), signature: 'cd'.repeat(64) });
+    expect(w.signed).toEqual([`nimiq.build sign-in\napp: nimiq.cool\nnonce: ${NONCE}`]);
+    expect(calls[1]!.body).toEqual({ nonce: NONCE, publicKey: 'ab'.repeat(32), signature: 'cd'.repeat(64), prefix: 'signed-message' });
     expect(calls[2]!.bearer).toBe('Bearer tok-1');
     expect(calls[2]!.body).toEqual({ stars: 4, text: 'love it', anonymous: true });
   });
@@ -787,6 +789,74 @@ function openSheetSignedOut(): HTMLElement {
   openRateAppSheet(document, i18n(), makeWallet(false), { app: 'nimiq.cool', server: SERVER });
   return document.querySelector('#nq-rate-foot') as HTMLElement;
 }
+
+// Security (v0.35.1): the rating sheet signs only nimiq.build's own sign-in
+// text for this app; any other challenge is refused.
+describe('only our own sign-in text is ever signed', () => {
+  const FOREIGN = 'a foreign fixed text\nsigned for some other purpose';
+  const bad: Array<[string, Record<string, unknown>]> = [
+    ['a foreign fixed text', { nonce: NONCE, message: FOREIGN }],
+    ['any other text', { nonce: NONCE, message: 'Transfer 1000 NIM to NQ00' }],
+    ['a different app slug', { nonce: NONCE, message: `nimiq.build sign-in\napp: nimiq.tips\nnonce: ${NONCE}` }],
+    ['extra lines after ours', { nonce: NONCE, message: `nimiq.build sign-in\napp: nimiq.cool\nnonce: ${NONCE}\n${FOREIGN}` }],
+    ['extra lines before ours', { nonce: NONCE, message: `${FOREIGN}\nnimiq.build sign-in\napp: nimiq.cool\nnonce: ${NONCE}` }],
+    ['a trailing newline', { nonce: NONCE, message: `nimiq.build sign-in\napp: nimiq.cool\nnonce: ${NONCE}\n` }],
+    ['CRLF line ends', { nonce: NONCE, message: `nimiq.build sign-in\r\napp: nimiq.cool\r\nnonce: ${NONCE}` }],
+    ['a nonce field that does not match the message', { nonce: 'f'.repeat(32), message: `nimiq.build sign-in\napp: nimiq.cool\nnonce: ${NONCE}` }],
+    ['a nonce carrying a payload', { nonce: `${NONCE}\n${FOREIGN}`, message: `nimiq.build sign-in\napp: nimiq.cool\nnonce: ${NONCE}\n${FOREIGN}` }],
+    ['a nonce of the wrong shape', { nonce: 'n1', message: 'nimiq.build sign-in\napp: nimiq.cool\nnonce: n1' }],
+    ['an upper case nonce', { nonce: NONCE.toUpperCase(), message: `nimiq.build sign-in\napp: nimiq.cool\nnonce: ${NONCE.toUpperCase()}` }],
+    ['a message that is not a string', { nonce: NONCE, message: { toString: () => FOREIGN } }],
+  ];
+
+  for (const [name, body] of bad) {
+    test(`refuses ${name}: signMessage is never called`, async () => {
+      routes['GET /api/challenge'] = () => ({ json: body });
+      const w = makeWallet();
+      const c = createRateClient({ app: 'nimiq.cool', server: SERVER, wallet: w });
+      await c.prefetch();
+      expect(c.authorize()).toBe('not-ready');
+      expect(c.prefetchError()).toBe('shell.rateErrSign');
+      await tick(5);
+      expect(c.authorize()).toBe('not-ready'); // and again after the refetch
+      expect(w.signed).toHaveLength(0);
+      expect(calls.map(path)).not.toContain('POST /api/session');
+    });
+  }
+
+  test('through the sheet: a bad challenge shows the error, signs nothing, keeps the text', async () => {
+    routes['GET /api/challenge'] = () => ({ json: { nonce: NONCE, message: FOREIGN } });
+    const s = openSheet();
+    await tick(5);
+    s.star(5).click();
+    s.text.value = 'keep me';
+    s.send.click();
+    expect(s.wallet.signed).toHaveLength(0);
+    expect(s.msg.textContent).toBe('The wallet did not sign, so nothing was sent.');
+    expect(s.text.value).toBe('keep me');
+    await tick(10);
+    expect(s.wallet.signed).toHaveLength(0);
+    expect(calls.map(path)).not.toContain('POST /api/session');
+  });
+
+  test('a correct challenge still signs inside the tap, our own text, and sends the prefix', async () => {
+    const w = makeWallet();
+    const c = createRateClient({ app: 'nimiq.cool', server: SERVER, wallet: w });
+    await c.prefetch();
+    const pending = c.authorize();
+    expect(w.signed).toEqual([`nimiq.build sign-in\napp: nimiq.cool\nnonce: ${NONCE}`]);
+    await pending;
+    const session = calls.find((x) => path(x) === 'POST /api/session')!;
+    expect(session.body).toEqual({ nonce: NONCE, publicKey: 'ab'.repeat(32), signature: 'cd'.repeat(64), prefix: 'signed-message' });
+  });
+
+  test('expectedChallenge accepts exactly the server nonce shape', () => {
+    expect(expectedChallenge('nimiq.cool', NONCE)).toBe(`nimiq.build sign-in\napp: nimiq.cool\nnonce: ${NONCE}`);
+    for (const n of ['', 'a'.repeat(31), 'a'.repeat(33), 'g'.repeat(32), NONCE.toUpperCase(), ` ${NONCE}`, 32]) {
+      expect(expectedChallenge('nimiq.cool', n)).toBeNull();
+    }
+  });
+});
 
 describe('strict CSP', () => {
   test('MINI_WALLET_CSS carries the rate sheet', () => {

@@ -781,6 +781,9 @@ How it behaves:
   identity mode. Signed out, the line under Send reads "Connect a wallet to
   post. It's free." and the first tap turns Send into Connect wallet, with no
   second message; the text stays. After connecting, one more tap sends.
+- **Only our own sign-in text is signed.** The rating sheet signs only
+  nimiq.build's own sign-in text for this app; any other challenge is refused.
+  The session POST carries the wallet's `prefix`.
 - **Sign-in is a signature, made inside the tap.** The challenge is fetched
   when the sheet opens (and when an account connects), refreshed every 8
   minutes against its 10 minute TTL, and the Hub client is loaded at the same
@@ -1415,6 +1418,12 @@ bun run check   # tsc --noEmit
 The DOM-level tests use `happy-dom`. Most of the suite pins SHAPE rather than
 rendering, but the mini wallet's balance stack has real mount behaviour that a
 type test cannot reach, and did ship a bug there once.
+
+**Consumers compile our source.** A fleet app imports `src/` as TypeScript, under its own
+tsconfig, so `src/` must build with lib `["ES2022", "DOM"]` and no `DOM.Iterable`: iterate
+a NodeList with `Array.from` or `.forEach`, never `for...of` or a spread.
+`src/contracts/no-dom-iterable.test.ts` runs that compile (`tsconfig.no-dom-iterable.json`)
+in `bun test`. v0.35.0 broke nimiq.tips this way.
 
 ## License
 
