@@ -87,7 +87,6 @@ export default {
   "shell.rateAnonymous": "Ba suna",
   "shell.rateSignedAs": "Ana nunawa a fili kamar {name}",
   "shell.rateNeedsWallet": "Haɗa walat don saka. Kyauta ne.",
-  "shell.rateConnectFirst": "Haɗa walat don saka. Kyauta ne.",
   "shell.rateErrStars": "Taɓa tauraro da farko.",
   "shell.rateErrIdea": "Rubuta shawararka da farko, aƙalla haruffa 3.",
   "shell.rateErrSign": "Walat ba ta sa hannu ba, don haka ba a aika komai ba.",

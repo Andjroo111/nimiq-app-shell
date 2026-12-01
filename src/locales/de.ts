@@ -86,7 +86,6 @@ export default {
   'shell.rateAnonymous': 'Anonym',
   'shell.rateSignedAs': 'Öffentlich als {name}',
   'shell.rateNeedsWallet': 'Verbinde eine Wallet zum Posten. Kostenlos.',
-  'shell.rateConnectFirst': 'Verbinde eine Wallet zum Posten. Kostenlos.',
   'shell.rateErrStars': 'Tippe zuerst auf einen Stern.',
   'shell.rateErrIdea': 'Schreib zuerst deine Idee, mindestens 3 Zeichen.',
   'shell.rateErrSign': 'Die Wallet hat nicht signiert, also wurde nichts gesendet.',

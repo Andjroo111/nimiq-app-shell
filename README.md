@@ -770,8 +770,9 @@ mountMiniWallet(slot, { wallet, i18n, rateApp: { app: 'nimiq.cool' } });
 How it behaves:
 
 - **A wallet is required.** The row needs a `wallet` option and is hidden in
-  identity mode. Signed out, Send says to connect first and turns into Connect
-  wallet; the text stays. After connecting, one more tap sends.
+  identity mode. Signed out, the line under Send reads "Connect a wallet to
+  post. It's free." and the first tap turns Send into Connect wallet, with no
+  second message; the text stays. After connecting, one more tap sends.
 - **Sign-in is a signature, made inside the tap.** The challenge is fetched
   when the sheet opens (and when an account connects), refreshed every 8
   minutes against its 10 minute TTL, and the Hub client is loaded at the same

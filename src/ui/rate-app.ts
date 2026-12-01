@@ -628,15 +628,17 @@ export function openRateAppSheet(
   }
 
   // ---- wallet required, signing in the tap ------------------------------------
-  /** Connect, from a tap. The FIRST tap while signed out explains and turns
-   *  Send into Connect wallet; the next opens the wallet. Once connected it
+  /** Connect, from a tap. The FIRST tap while signed out turns Send into
+   *  Connect wallet, with no message: the line under Send already says
+   *  "Connect a wallet to post" (Andrew, 2026-12-01). The next tap opens the
+   *  wallet. Once connected it
    *  stops: a sign popup opened after the connect popup's promise is outside
    *  any gesture and gets blocked, so sending takes one more tap. */
   let askedToConnect = false;
   async function connectFlow(): Promise<void> {
     if (!askedToConnect) {
       askedToConnect = true;
-      say('shell.rateConnectFirst', true);
+      say(null);
       sendBtn.textContent = t('shell.connectWallet');
       return;
     }

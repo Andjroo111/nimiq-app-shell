@@ -90,7 +90,6 @@ export default {
   "shell.rateAnonymous": "Anonim",
   "shell.rateSignedAs": "Herkese açık: {name}",
   "shell.rateNeedsWallet": "Paylaşmak için cüzdan bağla. Ücretsiz.",
-  "shell.rateConnectFirst": "Paylaşmak için cüzdan bağla. Ücretsiz.",
   "shell.rateErrStars": "Önce bir yıldıza dokun.",
   "shell.rateErrIdea": "Önce fikrini yaz, en az 3 karakter.",
   "shell.rateErrSign": "Cüzdan imzalamadı, bu yüzden hiçbir şey gönderilmedi.",

@@ -90,7 +90,6 @@ export default {
   "shell.rateAnonymous": "匿名",
   "shell.rateSignedAs": "公开显示为 {name}",
   "shell.rateNeedsWallet": "连接钱包即可发布，免费。",
-  "shell.rateConnectFirst": "连接钱包即可发布，免费。",
   "shell.rateErrStars": "请先点一颗星。",
   "shell.rateErrIdea": "请先写下你的建议，至少 3 个字符。",
   "shell.rateErrSign": "钱包没有签名，所以没有发送任何内容。",

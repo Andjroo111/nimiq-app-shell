@@ -90,7 +90,6 @@ export default {
   "shell.rateAnonymous": "Hindi nagpakilala",
   "shell.rateSignedAs": "Ipo-post nang publiko bilang {name}",
   "shell.rateNeedsWallet": "Magkonekta ng wallet para mag-post. Libre ito.",
-  "shell.rateConnectFirst": "Magkonekta ng wallet para mag-post. Libre ito.",
   "shell.rateErrStars": "Pumindot muna ng bituin.",
   "shell.rateErrIdea": "Isulat muna ang ideya mo, hindi bababa sa 3 character.",
   "shell.rateErrSign": "Hindi pumirma ang wallet, kaya walang naipadala.",

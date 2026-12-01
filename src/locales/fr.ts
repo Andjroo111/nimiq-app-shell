@@ -86,7 +86,6 @@ export default {
   'shell.rateAnonymous': 'Anonyme',
   'shell.rateSignedAs': 'Publié en tant que {name}',
   'shell.rateNeedsWallet': 'Connecte un wallet pour publier. C\'est gratuit.',
-  'shell.rateConnectFirst': 'Connecte un wallet pour publier. C\'est gratuit.',
   'shell.rateErrStars': 'Touche d\'abord une étoile.',
   'shell.rateErrIdea': 'Écris d\'abord ton idée, au moins 3 caractères.',
   'shell.rateErrSign': 'Le wallet n\'a pas signé, rien n\'a été envoyé.',

@@ -87,7 +87,6 @@ export default {
   "shell.rateAnonymous": "गुमनाम",
   "shell.rateSignedAs": "{name} के रूप में सार्वजनिक",
   "shell.rateNeedsWallet": "पोस्ट करने के लिए वॉलेट कनेक्ट करें। मुफ़्त है।",
-  "shell.rateConnectFirst": "पोस्ट करने के लिए वॉलेट कनेक्ट करें। मुफ़्त है।",
   "shell.rateErrStars": "पहले एक स्टार चुनें।",
   "shell.rateErrIdea": "पहले अपना सुझाव लिखें, कम से कम 3 अक्षर।",
   "shell.rateErrSign": "वॉलेट ने हस्ताक्षर नहीं किया, इसलिए कुछ नहीं भेजा गया।",

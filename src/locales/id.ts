@@ -87,7 +87,6 @@ export default {
   "shell.rateAnonymous": "Anonim",
   "shell.rateSignedAs": "Tampil publik sebagai {name}",
   "shell.rateNeedsWallet": "Hubungkan dompet untuk posting. Gratis.",
-  "shell.rateConnectFirst": "Hubungkan dompet untuk posting. Gratis.",
   "shell.rateErrStars": "Ketuk bintang dulu.",
   "shell.rateErrIdea": "Tulis idemu dulu, minimal 3 karakter.",
   "shell.rateErrSign": "Dompet tidak menandatangani, jadi tidak ada yang terkirim.",

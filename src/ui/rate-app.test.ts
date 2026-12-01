@@ -250,7 +250,7 @@ describe('pure helpers', () => {
 
   test('every string the sheet uses exists in every locale', () => {
     const keys = Object.keys(shellLocales.en as Record<string, string>).filter((k) => k.startsWith('shell.rate'));
-    expect(keys.length).toBeGreaterThanOrEqual(23); // rateSub removed with the approved copy
+    expect(keys.length).toBeGreaterThanOrEqual(22); // rateSub and rateConnectFirst removed with the approved copy
     for (const [loc, m] of Object.entries(shellLocales)) {
       for (const k of keys) expect((m as Record<string, string>)[k], `${loc}:${k}`).toBeDefined();
     }
@@ -531,8 +531,11 @@ describe('the sheet', () => {
     s.text.value = 'keep me';
     s.send.click();
     await tick(5);
-    expect(s.msg.textContent).toBe("Connect a wallet to post. It's free.");
+    expect(s.msg.hidden).toBe(true); // the line under Send already says it
     expect(s.send.textContent).toBe('Connect wallet');
+    // Said exactly once on the sheet, not twice.
+    const said = (document.querySelector('.nq-rate-scrim')!.textContent ?? '').split("Connect a wallet to post. It's free.").length - 1;
+    expect(said).toBe(1);
     // Only the challenge prefetch (it is not tied to an account): nothing signed or written.
     expect(calls.map(path)).toEqual(['GET /api/challenge']);
     s.send.click(); // now it connects, and stops there
@@ -723,6 +726,7 @@ describe('the approved copy (Andrew, 2026-12-01)', () => {
     expect(RATE_SHEET_CSS).not.toContain('.nq-rate-sub');
     for (const [loc, m] of Object.entries(shellLocales)) {
       expect((m as Record<string, string>)['shell.rateSub'], loc).toBeUndefined();
+      expect((m as Record<string, string>)['shell.rateConnectFirst'], loc).toBeUndefined();
     }
   });
 

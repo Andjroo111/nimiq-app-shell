@@ -87,7 +87,6 @@ export default {
   "shell.rateAnonymous": "익명",
   "shell.rateSignedAs": "{name}(으)로 공개 게시",
   "shell.rateNeedsWallet": "지갑을 연결하면 게시할 수 있어요. 무료예요.",
-  "shell.rateConnectFirst": "지갑을 연결하면 게시할 수 있어요. 무료예요.",
   "shell.rateErrStars": "먼저 별을 누르세요.",
   "shell.rateErrIdea": "먼저 아이디어를 적어 주세요. 최소 3자.",
   "shell.rateErrSign": "지갑이 서명하지 않아 아무것도 보내지 않았습니다.",

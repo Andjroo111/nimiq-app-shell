@@ -87,7 +87,6 @@ export default {
   "shell.rateAnonymous": "Ẩn danh",
   "shell.rateSignedAs": "Đăng công khai là {name}",
   "shell.rateNeedsWallet": "Kết nối ví để đăng. Miễn phí.",
-  "shell.rateConnectFirst": "Kết nối ví để đăng. Miễn phí.",
   "shell.rateErrStars": "Hãy chạm vào một ngôi sao trước.",
   "shell.rateErrIdea": "Hãy viết ý tưởng trước, ít nhất 3 ký tự.",
   "shell.rateErrSign": "Ví không ký, nên chưa gửi gì cả.",
