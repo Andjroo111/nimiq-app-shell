@@ -110,6 +110,10 @@ export interface Wallet {
    *  otherwise. The wallet applies the Nimiq signed-message prefix, so pass the
    *  verifier's canonical message string unmodified. */
   signMessage(message: string): Promise<SignMessageResult>;
+  /** Optional: load whatever `signMessage` would otherwise load on first use
+   *  (the Hub client), so a later `signMessage` called inside a tap opens its
+   *  popup synchronously. Safari blocks a popup opened after an await. */
+  prepareSigning?(): Promise<void>;
   /** Subscribe to account changes. Returns an unsubscribe function. */
   onAccountChange(cb: AccountChangeListener): () => void;
   /** Forget the connected account (local only — does not revoke the wallet). */

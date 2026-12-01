@@ -15,6 +15,8 @@ import {
   validateRateInput,
   openRateAppSheet,
   RATE_SHEET_CSS,
+  CHALLENGE_FRESH_MS,
+  CHALLENGE_REFRESH_MS,
 } from './rate-app';
 import { defaultReportBugRepo } from './report-bug';
 import { createI18n } from '../i18n';
@@ -209,25 +211,45 @@ describe('pure helpers', () => {
     expect(shortAddress(ME_COMPACT)).toBe('NQ53 ... 714B');
   });
 
-  test('a review needs a star; an idea needs 3 characters', () => {
+  test('a review needs a star; an idea needs a title of 3 characters', () => {
     expect(validateRateInput({ kind: 'review', stars: 0, text: 'great', anonymous: false })).toBe('shell.rateErrStars');
     expect(validateRateInput({ kind: 'review', stars: 4, text: '', anonymous: false })).toBeNull();
     expect(validateRateInput({ kind: 'idea', stars: 0, text: ' ab ', anonymous: false })).toBe('shell.rateErrIdea');
     expect(validateRateInput({ kind: 'idea', stars: 0, text: 'Dark mode', anonymous: false })).toBeNull();
   });
 
+  // Review finding 5: the old check counted the whole text, so "Hi\n..." passed
+  // and then sent the server a 2 character title it refuses.
+  test('a short first line gives way to the whole text as the title, and it validates on the title', () => {
+    expect(splitIdea('Hi\nplease add dark mode')).toEqual({ title: 'Hi please add dark mode', body: 'Hi\nplease add dark mode' });
+    expect(splitIdea('1.\n2.')).toEqual({ title: '1. 2.', body: '1.\n2.' });
+    expect(validateRateInput({ kind: 'idea', stars: 0, text: 'ab\n', anonymous: false })).toBe('shell.rateErrIdea');
+    expect(validateRateInput({ kind: 'idea', stars: 0, text: 'Hi\nmore', anonymous: false })).toBeNull();
+    const long = `x\n${'word '.repeat(40).trim()}`;
+    expect(splitIdea(long).title.length).toBeLessThanOrEqual(120);
+  });
+
   test('an idea title is its first line, capped at 120, and nothing typed is dropped', () => {
     expect(splitIdea('  Sort by price  ')).toEqual({ title: 'Sort by price' });
     expect(splitIdea('Sort by price\nand by date too')).toEqual({ title: 'Sort by price', body: 'Sort by price\nand by date too' });
-    const long = 'word '.repeat(40).trim();
+    const long = 'word '.repeat(600).trim();
     const s = splitIdea(long);
     expect(s.title.length).toBeLessThanOrEqual(120);
-    expect(s.body).toBe(long);
+    expect(s.body).toBe(long); // not cut at 2000: validation refuses it instead
+  });
+
+  // Review finding 6: over the limit is an error, never a silent cut.
+  test('over 1000 on Review, or 2000 on Idea, is refused, not trimmed', () => {
+    const r = (text: string, kind: 'review' | 'idea') => validateRateInput({ kind, stars: 4, text, anonymous: false });
+    expect(r('a'.repeat(1000), 'review')).toBeNull();
+    expect(r('a'.repeat(1001), 'review')).toBe('shell.rateErrLong');
+    expect(r(`Idea\n${'a'.repeat(1990)}`, 'idea')).toBeNull();
+    expect(r(`Idea\n${'a'.repeat(2001)}`, 'idea')).toBe('shell.rateErrLong');
   });
 
   test('every string the sheet uses exists in every locale', () => {
     const keys = Object.keys(shellLocales.en as Record<string, string>).filter((k) => k.startsWith('shell.rate'));
-    expect(keys.length).toBeGreaterThanOrEqual(20);
+    expect(keys.length).toBeGreaterThanOrEqual(24);
     for (const [loc, m] of Object.entries(shellLocales)) {
       for (const k of keys) expect((m as Record<string, string>)[k], `${loc}:${k}`).toBeDefined();
     }
@@ -235,11 +257,24 @@ describe('pure helpers', () => {
 });
 
 describe('the wire format (nimiq.build v1)', () => {
-  const client = (w = makeWallet()) => createRateClient({ app: 'nimiq.cool', server: SERVER, wallet: w });
+  const client = (w = makeWallet(), now?: () => number) =>
+    createRateClient({ app: 'nimiq.cool', server: SERVER, wallet: w, now });
 
-  test('a rating signs the challenge, opens a session, then PUTs with the bearer', async () => {
+  /** prefetch, then authorize in "the tap", then wait for the token. */
+  async function signedIn(c: ReturnType<typeof client>): Promise<string> {
+    await c.prefetch();
+    const pending = c.authorize();
+    if (typeof pending === 'string') throw new Error(pending);
+    const token = await pending;
+    if (typeof token !== 'string') throw new Error(token.error);
+    return token;
+  }
+
+  test('a rating: prefetched challenge, signature, session, then PUT with the bearer', async () => {
     const w = makeWallet();
-    const r = await client(w).rate({ stars: 4, text: '  love it ', anonymous: true });
+    const c = client(w);
+    const token = await signedIn(c);
+    const r = await c.rate(token, { stars: 4, text: '  love it ', anonymous: true });
     expect(r.ok).toBe(true);
     expect(calls.map(path)).toEqual(['GET /api/challenge', 'POST /api/session', 'PUT /api/apps/nimiq.cool/rating']);
     expect(new URL(calls[0]!.url).searchParams.get('app')).toBe('nimiq.cool');
@@ -249,16 +284,69 @@ describe('the wire format (nimiq.build v1)', () => {
     expect(calls[2]!.body).toEqual({ stars: 4, text: 'love it', anonymous: true });
   });
 
-  test('a stars-only rating sends no text field at all', async () => {
-    await client().rate({ stars: 5, text: '   ', anonymous: false });
+  // Review finding 1: Safari only opens the Hub popup inside the gesture.
+  test('authorize() calls signMessage synchronously, before any await', async () => {
+    const w = makeWallet();
+    const c = client(w);
+    await c.prefetch();
+    const n = calls.length;
+    const pending = c.authorize();
+    expect(w.signed).toHaveLength(1); // already signed, in the same tick
+    expect(calls.length).toBe(n); // and no request went out first
+    expect(typeof pending).not.toBe('string');
+    await pending;
+  });
+
+  test('with no fresh challenge in hand, the tap does not sign; it fetches one and says not-ready', async () => {
+    const w = makeWallet();
+    const c = client(w);
+    expect(c.authorize()).toBe('not-ready');
+    expect(w.signed).toHaveLength(0);
+    await tick(5);
+    expect(calls.map(path)).toEqual(['GET /api/challenge']);
+    const next = c.authorize(); // the next tap signs
+    expect(typeof next).not.toBe('string');
+    await next;
+  });
+
+  test('a challenge is refreshed before its TTL, and a stale one is never signed', async () => {
+    let t = 0;
+    const w = makeWallet();
+    const c = client(w, () => t);
+    await c.prefetch();
+    t = CHALLENGE_REFRESH_MS + 1;
+    await c.prefetch(); // the 8 minute refresh refetches
+    expect(calls.filter((x) => path(x) === 'GET /api/challenge')).toHaveLength(2);
+    t += CHALLENGE_FRESH_MS; // now stale
+    expect(c.authorize()).toBe('not-ready');
+    expect(w.signed).toHaveLength(0);
+  });
+
+  test('prefetch warms the wallet signer (the Hub client import)', async () => {
+    let warmed = 0;
+    const w = makeWallet();
+    (w as unknown as { prepareSigning: () => Promise<void> }).prepareSigning = async () => { warmed += 1; };
+    await client(w).prefetch();
+    expect(warmed).toBe(1);
+  });
+
+  test('a stars-only rating sends { stars } alone: no text, no anonymous', async () => {
+    const c = client();
+    const token = await signedIn(c);
+    await c.rate(token, { stars: 5 });
+    expect(calls.at(-1)!.body).toEqual({ stars: 5 });
+    await c.rate(token, { stars: 5, text: '   ', anonymous: false });
     expect(calls.at(-1)!.body).toEqual({ stars: 5, anonymous: false });
   });
 
   test('an idea POSTs kind idea with a title, and the token is reused: one signature per page', async () => {
     const w = makeWallet();
     const c = client(w);
-    await c.postIdea({ text: 'Let me sort the shop by price', anonymous: false });
-    await c.vote('p1');
+    const token = await signedIn(c);
+    await c.postIdea(token, { text: 'Let me sort the shop by price', anonymous: false });
+    const again = c.authorize();
+    expect(typeof again).not.toBe('string');
+    await c.vote((await again) as string, 'p1');
     expect(calls.map(path)).toEqual([
       'GET /api/challenge', 'POST /api/session',
       'POST /api/apps/nimiq.cool/posts', 'POST /api/posts/p1/vote',
@@ -268,13 +356,18 @@ describe('the wire format (nimiq.build v1)', () => {
     expect(w.signed).toHaveLength(1);
   });
 
-  test('a 401 drops the token and signs exactly once more', async () => {
-    let n = 0;
-    routes['PUT /api/apps/nimiq.cool/rating'] = () => (++n === 1 ? { status: 401, json: { error: 'unauthorized' } } : { json: {} });
+  // Review finding 1, second half: never sign again outside a tap.
+  test('a 401 drops the token and asks for one more tap; it does not sign again by itself', async () => {
+    routes['PUT /api/apps/nimiq.cool/rating'] = () => ({ status: 401, json: { error: 'unauthorized' } });
     const w = makeWallet();
-    const r = await client(w).rate({ stars: 3, anonymous: false });
-    expect(r.ok).toBe(true);
-    expect(w.signed).toHaveLength(2);
+    const c = client(w);
+    const token = await signedIn(c);
+    const r = await c.rate(token, { stars: 3, anonymous: false });
+    expect(r).toMatchObject({ ok: false, status: 401, error: 'shell.rateErrAgain' });
+    expect(w.signed).toHaveLength(1);
+    expect(c.hasToken()).toBe(false);
+    await tick(5);
+    expect(calls.at(-1)!.url).toContain('/api/challenge'); // a fresh one, ready for that tap
   });
 
   test('the similar lookup is public: no challenge, no signature', async () => {
@@ -286,24 +379,44 @@ describe('the wire format (nimiq.build v1)', () => {
     expect(w.signed).toHaveLength(0);
   });
 
-  test('server codes become i18n keys, and a declined signature sends nothing', async () => {
+  test('server codes become i18n keys, and a declined signature opens no session', async () => {
     routes['PUT /api/apps/nimiq.cool/rating'] = () => ({ status: 429, json: { error: 'rate_limited' } });
-    expect((await client().rate({ stars: 3, anonymous: false })).error).toBe('shell.rateErrLimited');
+    const c = client();
+    expect((await c.rate(await signedIn(c), { stars: 3 })).error).toBe('shell.rateErrLimited');
     clearRateTokens();
     routes['GET /api/challenge'] = () => ({ status: 404, json: { error: 'unknown_app' } });
-    expect((await client().rate({ stars: 3, anonymous: false })).error).toBe('shell.rateErrUnknownApp');
+    const c2 = client();
+    await c2.prefetch();
+    expect(c2.authorize()).toBe('not-ready');
+    await tick(5);
+    expect(c2.prefetchError()).toBe('shell.rateErrUnknownApp');
     routes = defaultRoutes();
     calls = [];
-    const r = await client(makeWallet(true, 'decline')).rate({ stars: 3, anonymous: false });
-    expect(r.error).toBe('shell.rateErrSign');
-    expect(calls.map(path)).toEqual(['GET /api/challenge']);
+    const c3 = client(makeWallet(true, 'decline'));
+    await c3.prefetch();
+    const out = await (c3.authorize() as Promise<string | { error: string }>);
+    expect(out).toEqual({ error: 'shell.rateErrSign' });
+    expect(calls.map(path)).not.toContain('POST /api/session');
   });
 });
+
+/** Hold every request whose URL contains `part` until release() is called. */
+function holdRequests(part: string): () => void {
+  let release: () => void = () => {};
+  const gate = new Promise<void>((r) => { release = r; });
+  const inner = globalThis.fetch;
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    if (String(url).includes(part)) await gate;
+    return inner(url, init);
+  }) as unknown as typeof fetch;
+  return () => release();
+}
 
 describe('the sheet', () => {
   test('a failed send keeps the sheet, the stars and the text, and says why inside it', async () => {
     routes['PUT /api/apps/nimiq.cool/rating'] = () => ({ status: 503, json: { error: 'down' } });
     const s = openSheet();
+    await tick(5);
     s.star(4).click();
     s.text.value = 'The timer froze but I still love it';
     s.send.click();
@@ -316,23 +429,102 @@ describe('the sheet', () => {
     expect(s.send.disabled).toBe(false);
   });
 
-  test('a successful review closes the sheet', async () => {
+  test('opening the sheet prefetches the challenge, so Send signs inside the tap', async () => {
     const s = openSheet();
+    await tick(5);
+    expect(calls.map(path)).toEqual(['GET /api/challenge']);
     s.star(5).click();
     s.send.click();
+    expect(s.wallet.signed).toHaveLength(1); // synchronous with the click
     await tick(10);
     expect(document.querySelector('.nq-rate-scrim')).toBeNull();
     expect(calls.at(-1)!.body).toEqual({ stars: 5, anonymous: false });
   });
 
-  test('no star on Review is caught before any request', () => {
+  test('a tap before the challenge arrives says to tap once more, and keeps everything', async () => {
+    const release = holdRequests('/api/challenge');
     const s = openSheet();
+    s.star(3).click();
+    s.text.value = 'keep';
     s.send.click();
-    expect(s.msg.textContent).toBe('Tap a star first.');
-    expect(calls).toHaveLength(0);
+    expect(s.wallet.signed).toHaveLength(0);
+    expect(s.msg.textContent).toBe('Almost ready. Tap once more.');
+    expect(s.text.value).toBe('keep');
+    release();
+    await tick(10);
+    s.send.click();
+    expect(s.wallet.signed).toHaveLength(1);
+    await tick(10);
   });
 
-  test('signed out, Send asks to connect first and keeps the text; nothing is sent', async () => {
+  // Review finding 2.
+  test('an idea that posted is never posted again; a failed stars half closes with a note', async () => {
+    routes['PUT /api/apps/nimiq.cool/rating'] = () => ({ status: 503, json: {} });
+    const s = openSheet();
+    await tick(5);
+    s.star(4).click();
+    s.kind('idea').click();
+    s.text.value = 'Sort the shop by price';
+    s.send.click();
+    await tick(15);
+    expect(calls.filter((c) => path(c) === 'POST /api/apps/nimiq.cool/posts')).toHaveLength(1);
+    expect(document.querySelector('.nq-rate-scrim')).toBeNull();
+    expect(document.querySelector('.nq-fb-toast')!.textContent).toBe('Your idea is posted. The stars did not save.');
+  });
+
+  // Review finding 4.
+  test('stars from the Idea tab go as { stars } alone', async () => {
+    const s = openSheet();
+    await tick(5);
+    s.star(2).click();
+    s.kind('idea').click();
+    s.anon.checked = true;
+    s.text.value = 'Sort the shop by price';
+    s.send.click();
+    await tick(15);
+    const rating = calls.find((c) => path(c) === 'PUT /api/apps/nimiq.cool/rating')!;
+    expect(rating.body).toEqual({ stars: 2 });
+    const idea = calls.find((c) => path(c) === 'POST /api/apps/nimiq.cool/posts')!;
+    expect(idea.body).toEqual({ kind: 'idea', title: 'Sort the shop by price', anonymous: true });
+  });
+
+  // Review finding 6.
+  test('over 1000 on Review: live counter, inline error, nothing cut, nothing sent', async () => {
+    const s = openSheet();
+    await tick(5);
+    expect(s.text.hasAttribute('maxlength')).toBe(false);
+    const count = document.querySelector('#nq-rate-count') as HTMLElement;
+    s.star(4).click();
+    s.text.value = 'a'.repeat(950);
+    s.text.dispatchEvent(new Event('input'));
+    expect(count.hidden).toBe(false);
+    expect(count.textContent).toBe('950 / 1000');
+    expect(s.msg.hidden).toBe(true);
+    s.text.value = 'a'.repeat(1004);
+    s.text.dispatchEvent(new Event('input'));
+    expect(count.textContent).toBe('1004 / 1000');
+    expect(count.classList.contains('nq-rate-over')).toBe(true);
+    expect(s.msg.textContent).toBe('That is over 1000 characters. Shorten it to send.');
+    const before = calls.length;
+    s.send.click();
+    await tick(5);
+    expect(calls.length).toBe(before);
+    expect(s.wallet.signed).toHaveLength(0);
+    expect(s.text.value.length).toBe(1004);
+    s.text.value = 'a'.repeat(999);
+    s.text.dispatchEvent(new Event('input'));
+    expect(s.msg.hidden).toBe(true);
+  });
+
+  test('no star on Review is caught before any signature', async () => {
+    const s = openSheet();
+    await tick(5);
+    s.send.click();
+    expect(s.msg.textContent).toBe('Tap a star first.');
+    expect(s.wallet.signed).toHaveLength(0);
+  });
+
+  test('signed out, Send asks to connect first and keeps the text; nothing is signed', async () => {
     const s = openSheet(makeWallet(false));
     s.star(3).click();
     s.text.value = 'keep me';
@@ -340,13 +532,15 @@ describe('the sheet', () => {
     await tick(5);
     expect(s.msg.textContent).toContain('Connect your wallet first');
     expect(s.send.textContent).toBe('Connect wallet');
-    expect(calls).toHaveLength(0);
+    // Only the challenge prefetch (it is not tied to an account): nothing signed or written.
+    expect(calls.map(path)).toEqual(['GET /api/challenge']);
     s.send.click(); // now it connects, and stops there
     await tick(5);
     expect(s.wallet.account).not.toBeNull();
     expect(s.send.textContent).toBe('Send');
     expect(s.text.value).toBe('keep me');
-    expect(calls).toHaveLength(0);
+    expect(s.wallet.signed).toHaveLength(0);
+    expect(calls.map(path).every((p) => p === 'GET /api/challenge')).toBe(true); // ready for the next tap
   });
 
   test('the full address is never painted; the short form or Anonymous is', () => {
@@ -371,8 +565,9 @@ describe('the sheet', () => {
     expect(sheet.textContent!.includes(ME)).toBe(false);
   });
 
-  test('Idea: typing looks up similar ideas (debounced), and Me too votes', async () => {
+  test('Idea: typing looks up similar ideas (debounced), and Me too votes in the tap', async () => {
     const s = openSheet();
+    await tick(5);
     s.kind('idea').click();
     s.text.value = 'Sort the shop';
     s.text.dispatchEvent(new Event('input'));
@@ -386,10 +581,28 @@ describe('the sheet', () => {
     const metoo = item.querySelector('.nq-rate-metoo') as HTMLButtonElement;
     expect(metoo.textContent).toBe('23 Me too');
     metoo.click();
+    expect(s.wallet.signed).toHaveLength(1); // signed in the tap
     await tick(10);
     expect(metoo.textContent).toBe('24 Me too');
     expect(metoo.getAttribute('aria-pressed')).toBe('true');
     expect(calls.map(path)).toContain('POST /api/posts/p1/vote');
+  });
+
+  // Review finding 3: an answer in flight must not paint after the text drops
+  // below the lookup floor.
+  test('a lookup still in flight never paints once the query is gone', async () => {
+    const release = holdRequests('/similar');
+    const s = openSheet();
+    s.kind('idea').click();
+    s.text.value = 'Sort the shop';
+    s.text.dispatchEvent(new Event('input'));
+    await tick(450); // timer fired, request pending
+    s.text.value = 'So';
+    s.text.dispatchEvent(new Event('input'));
+    release();
+    await tick(10);
+    expect(document.querySelector('.nq-rate-similar-item')).toBeNull();
+    expect((document.querySelector('#nq-rate-similar') as HTMLElement).hidden).toBe(true);
   });
 
   test('server titles are text, never markup', async () => {

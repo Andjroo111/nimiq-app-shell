@@ -764,7 +764,7 @@ mountMiniWallet(slot, { wallet, i18n, rateApp: { app: 'nimiq.cool' } });
 | tab | sends |
 |---|---|
 | Review | `PUT /api/apps/:app/rating { stars, text?, anonymous }`; a star is required |
-| Idea | `POST /api/apps/:app/posts { kind: 'idea', title, body?, anonymous }`; stars tapped here go as a stars-only rating |
+| Idea | `POST /api/apps/:app/posts { kind: 'idea', title, body?, anonymous }`; title is the first line, or the whole text when that line is under 3 characters; stars tapped here go as `{ stars }` |
 | Me too | `POST /api/posts/:id/vote` on an idea from "Already asked" |
 
 How it behaves:
@@ -772,10 +772,20 @@ How it behaves:
 - **A wallet is required.** The row needs a `wallet` option and is hidden in
   identity mode. Signed out, Send says to connect first and turns into Connect
   wallet; the text stays. After connecting, one more tap sends.
-- **Sign-in is a signature.** `GET /api/challenge`, `wallet.signMessage(message)`,
-  `POST /api/session`. The token lives in memory for the page's lifetime, never
-  in localStorage, so one signature per visit covers every write. A 401 signs
-  once more.
+- **Sign-in is a signature, made inside the tap.** The challenge is fetched
+  when the sheet opens (and when an account connects), refreshed every 8
+  minutes against its 10 minute TTL, and the Hub client is loaded at the same
+  time (`wallet.prepareSigning()`). So Send calls `wallet.signMessage` before
+  it awaits anything, and Safari lets the Hub popup open. The token from
+  `POST /api/session` lives in memory for the page's lifetime, never in
+  localStorage. A 401 drops it and asks for one more tap; it never signs
+  outside a tap.
+- **An idea posts once.** If the stars half then fails, the sheet closes with
+  a note that the stars did not save; nothing is left to resend. Stars from
+  the Idea tab go as `{ stars }` alone, and the server keeps the stored text
+  and anonymous flag.
+- **Nothing is cut.** Over 1000 characters on Review (2000 on Idea) shows a
+  live counter and an inline error; the text stays whole.
 - **No full address is ever painted.** The sheet shows `NQ12 ... AB34` or
   Anonymous, the board's own display rule.
 - **Similar ideas** load while typing on the Idea tab (400 ms debounce, 4

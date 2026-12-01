@@ -16,6 +16,8 @@ export interface WalletBackend {
   /** Sign a UTF-8 message on the active backend — a wallet-ownership proof.
    *  Throws when no wallet is connected. */
   signMessage(message: string): Promise<SignMessageResult>;
+  /** Optional warm-up for signMessage; see Wallet.prepareSigning. */
+  prepareSigning?(): Promise<void>;
   /** Register the callback createWallet uses to keep its `account` in sync and
    *  fan out to onAccountChange subscribers. */
   setAccountChange(cb: (account: Account | null) => void): void;

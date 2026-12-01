@@ -91,29 +91,43 @@ export interface RateInput {
   anonymous: boolean;
 }
 
+/** The server's text limits: a review is the rating's text, an idea body is
+ *  the rest of what was typed. Over the limit is an error the person sees,
+ *  never a silent cut. */
+export const RATE_MAX = { review: 1000, idea: 2000 } as const;
+
 /** An i18n KEY for the first problem, or null. Review needs a star; an idea
- *  needs words (the server's title floor is 3 characters). */
+ *  needs a title of 3 characters or more (the server's floor). Over-long text
+ *  is refused, not trimmed. */
 export function validateRateInput(input: RateInput): string | null {
   if (input.kind === 'review') {
     if (!(input.stars >= 1 && input.stars <= 5)) return 'shell.rateErrStars';
+    if (input.text.trim().length > RATE_MAX.review) return 'shell.rateErrLong';
     return null;
   }
-  if (input.text.trim().length < 3) return 'shell.rateErrIdea';
+  if (splitIdea(input.text).title.length < 3) return 'shell.rateErrIdea';
+  if (input.text.trim().length > RATE_MAX.idea) return 'shell.rateErrLong';
   return null;
 }
 
-/** An idea's title is its first line, capped at the server's 120; anything
- *  more goes in the body whole, so nothing typed is dropped. */
+/** Cap a title at the server's 120, on a word boundary where there is one. */
+function capTitle(s: string): string {
+  if (s.length <= 120) return s;
+  const cut = s.slice(0, 117);
+  const space = cut.lastIndexOf(' ');
+  return `${(space > 60 ? cut.slice(0, space) : cut).trimEnd()}...`;
+}
+
+/** An idea's title is its first line, capped at 120. A first line too short
+ *  to be a title ("Hi", "1.") gives way to the whole text on one line. When
+ *  the title is not everything typed, the body carries all of it, so nothing
+ *  is dropped. */
 export function splitIdea(text: string): { title: string; body?: string } {
   const trimmed = text.trim();
   const firstLine = trimmed.split('\n')[0]!.trim();
-  let title = firstLine;
-  if (title.length > 120) {
-    const cut = title.slice(0, 117);
-    const space = cut.lastIndexOf(' ');
-    title = `${(space > 60 ? cut.slice(0, space) : cut).trimEnd()}...`;
-  }
-  return trimmed === title ? { title } : { title, body: trimmed.slice(0, 2000) };
+  const source = firstLine.length >= 3 ? firstLine : trimmed.replace(/\s+/g, ' ');
+  const title = capTitle(source);
+  return trimmed === title ? { title } : { title, body: trimmed };
 }
 
 export interface SimilarPost {
@@ -146,21 +160,38 @@ export function clearRateTokens(): void {
   tokens.clear();
 }
 
-class SignDeclined extends Error {}
+/** The server's nonce lives 10 minutes. A challenge older than this is
+ *  treated as gone, and one is refetched well before that. */
+export const CHALLENGE_FRESH_MS = 9 * 60_000;
+export const CHALLENGE_REFRESH_MS = 8 * 60_000;
+
+/** What `authorize()` hands back: a token on the way, or the reason there is
+ *  none yet. 'not-ready' means no fresh challenge was in hand at tap time; one
+ *  is being fetched and the next tap can sign. */
+export type Authorization = Promise<string | { error: string }> | 'not-connected' | 'not-ready';
+
+type Call = { res: Response; json: Record<string, unknown> };
 
 /** The client half of the contract. Pure network code: no DOM, so the tests
- *  drive it with a stubbed fetch and a stub wallet. */
-export function createRateClient(opts: { app: string; server: string; wallet: Wallet }) {
+ *  drive it with a stubbed fetch and a stub wallet.
+ *
+ *  SIGNING HAPPENS IN THE TAP. The Hub signs in a popup, and Safari only lets
+ *  a page open one from inside the user's gesture, synchronously: an `await`
+ *  on the network first (the old GET /api/challenge before signMessage) loses
+ *  the gesture and the popup is blocked. So the challenge is fetched AHEAD
+ *  (`prefetch()`, on open, on connect, every 8 minutes), and `authorize()`
+ *  calls `wallet.signMessage` before it awaits anything. */
+export function createRateClient(opts: { app: string; server: string; wallet: Wallet; now?: () => number }) {
   const { app, server, wallet } = opts;
+  const now = opts.now ?? (() => Date.now());
   const keyFor = (): string | null =>
     wallet.account ? `${server}|${app}|${compactNimAddress(wallet.account.address)}` : null;
 
-  async function call(
-    method: string,
-    path: string,
-    body?: unknown,
-    token?: string,
-  ): Promise<{ res: Response; json: Record<string, unknown> }> {
+  let challenge: { nonce: unknown; message: string; at: number } | null = null;
+  let inflight: Promise<void> | null = null;
+  let lastPrefetchError: string | null = null;
+
+  async function call(method: string, path: string, body?: unknown, token?: string): Promise<Call> {
     const headers: Record<string, string> = {};
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (token) headers.Authorization = `Bearer ${token}`;
@@ -174,79 +205,129 @@ export function createRateClient(opts: { app: string; server: string; wallet: Wa
     return { res, json };
   }
 
-  /** Sign in once per page per account: challenge, sign, session. */
-  async function signIn(): Promise<string> {
+  const hasToken = (): boolean => {
     const key = keyFor();
-    if (!key) throw new SignDeclined('not connected');
+    return !!key && tokens.has(key);
+  };
+
+  /** Fetch a challenge to sign later. Skipped when a token is already held.
+   *  Also warms the wallet's signer (the Hub client's lazy import), which
+   *  is the other await that would otherwise sit inside the tap. */
+  function prefetch(force = false): Promise<void> {
+    void wallet.prepareSigning?.().catch(() => { /* the tap will say so */ });
+    if (!force && hasToken()) return Promise.resolve();
+    if (!force && challenge && now() - challenge.at < CHALLENGE_REFRESH_MS) return Promise.resolve();
+    if (inflight) return inflight;
+    inflight = (async () => {
+      try {
+        const ch = await call('GET', `/api/challenge?app=${encodeURIComponent(app)}`);
+        if (ch.res.ok && typeof ch.json.message === 'string') {
+          challenge = { nonce: ch.json.nonce, message: ch.json.message, at: now() };
+          lastPrefetchError = null;
+        } else {
+          lastPrefetchError = errorKey(ch.res.status, ch.json);
+        }
+      } catch {
+        lastPrefetchError = 'shell.fbFailed';
+      } finally {
+        inflight = null;
+      }
+    })();
+    return inflight;
+  }
+
+  /** MUST be called synchronously inside the tap handler. With a token, it
+   *  resolves to it. With a fresh challenge, it calls `wallet.signMessage`
+   *  right now, then trades the signature for a session token. Without one,
+   *  it starts a fetch and says 'not-ready'. */
+  function authorize(): Authorization {
+    const key = keyFor();
+    if (!key) return 'not-connected';
     const cached = tokens.get(key);
-    if (cached) return cached;
-    const ch = await call('GET', `/api/challenge?app=${encodeURIComponent(app)}`);
-    if (!ch.res.ok) throw Object.assign(new Error('challenge'), { status: ch.res.status, json: ch.json });
-    const message = String(ch.json.message ?? '');
-    let signed;
+    if (cached) return Promise.resolve(cached);
+    if (!challenge || now() - challenge.at >= CHALLENGE_FRESH_MS) {
+      challenge = null;
+      void prefetch(true);
+      return 'not-ready';
+    }
+    const ch = challenge;
+    challenge = null; // single use, whatever happens next
+    let signing: Promise<Awaited<ReturnType<Wallet['signMessage']>>>;
     try {
-      signed = await wallet.signMessage(message);
-    } catch {
-      throw new SignDeclined('declined');
-    }
-    const session = await call('POST', '/api/session', {
-      nonce: ch.json.nonce,
-      publicKey: signed.publicKeyHex,
-      signature: signed.signatureHex,
-    });
-    const token = session.json.token;
-    if (!session.res.ok || typeof token !== 'string') {
-      throw Object.assign(new Error('session'), { status: session.res.status, json: session.json });
-    }
-    tokens.set(key, token);
-    return token;
-  }
-
-  /** A write, signed in. A 401 means the token died (expired, revoked): drop
-   *  it and sign once more, never in a loop. */
-  async function write(method: string, path: string, body?: unknown): Promise<{ res: Response; json: Record<string, unknown> }> {
-    let token = await signIn();
-    let out = await call(method, path, body, token);
-    if (out.res.status === 401) {
-      const key = keyFor();
-      if (key) tokens.delete(key);
-      token = await signIn();
-      out = await call(method, path, body, token);
-    }
-    return out;
-  }
-
-  async function guarded(fn: () => Promise<{ res: Response; json: Record<string, unknown> }>): Promise<RateSubmitResult & { json?: Record<string, unknown> }> {
-    try {
-      const { res, json } = await fn();
-      if (res.ok) return { ok: true, status: res.status, json };
-      return { ok: false, status: res.status, error: errorKey(res.status, json) };
+      signing = wallet.signMessage(ch.message);
     } catch (e) {
-      if (e instanceof SignDeclined) return { ok: false, status: 0, error: 'shell.rateErrSign' };
-      const status = (e as { status?: number }).status ?? 0;
-      const json = (e as { json?: Record<string, unknown> }).json ?? {};
-      return { ok: false, status, error: errorKey(status, json) };
+      signing = Promise.reject(e);
+    }
+    return (async () => {
+      let signed;
+      try {
+        signed = await signing;
+      } catch {
+        void prefetch(true);
+        return { error: 'shell.rateErrSign' };
+      }
+      try {
+        const session = await call('POST', '/api/session', {
+          nonce: ch.nonce,
+          publicKey: signed.publicKeyHex,
+          signature: signed.signatureHex,
+        });
+        const token = session.json.token;
+        if (!session.res.ok || typeof token !== 'string') {
+          void prefetch(true);
+          return { error: errorKey(session.res.status, session.json) };
+        }
+        tokens.set(key, token);
+        return token;
+      } catch {
+        void prefetch(true);
+        return { error: 'shell.fbFailed' };
+      }
+    })();
+  }
+
+  /** A write with a token. A 401 means the token died (expired, revoked):
+   *  drop it, fetch a fresh challenge, and ask for one more tap. Signing again
+   *  here would be the gesture-less popup this file exists to avoid. */
+  async function write(token: string, method: string, path: string, body?: unknown): Promise<RateSubmitResult & { json?: Record<string, unknown> }> {
+    try {
+      const { res, json } = await call(method, path, body, token);
+      if (res.ok) return { ok: true, status: res.status, json };
+      if (res.status === 401) {
+        for (const [k, v] of tokens) if (v === token) tokens.delete(k);
+        void prefetch(true);
+        return { ok: false, status: 401, error: 'shell.rateErrAgain' };
+      }
+      return { ok: false, status: res.status, error: errorKey(res.status, json) };
+    } catch {
+      return { ok: false, status: 0, error: 'shell.fbFailed' };
     }
   }
 
   return {
-    signIn,
-    /** PUT the rating. `text` is left out when empty, so a stars-only rating
-     *  does not send an empty string. */
-    rate(input: { stars: number; text?: string; anonymous: boolean }) {
-      const body: Record<string, unknown> = { stars: input.stars, anonymous: input.anonymous };
+    prefetch,
+    authorize,
+    hasToken,
+    /** Why the last prefetch failed, for a 'not-ready' tap. */
+    prefetchError: (): string | null => lastPrefetchError,
+    /** PUT the rating. `text` and `anonymous` are sent only when given: from
+     *  the Idea tab it is `{ stars }` alone, and the server keeps the stored
+     *  review text and anonymous flag (nimiq.build PR #3). */
+    rate(token: string, input: { stars: number; text?: string; anonymous?: boolean }) {
+      const body: Record<string, unknown> = { stars: input.stars };
+      if (input.anonymous !== undefined) body.anonymous = input.anonymous;
       const text = input.text?.trim();
-      if (text) body.text = text.slice(0, 1000);
-      return guarded(() => write('PUT', `/api/apps/${encodeURIComponent(app)}/rating`, body));
+      if (text) body.text = text;
+      return write(token, 'PUT', `/api/apps/${encodeURIComponent(app)}/rating`, body);
     },
-    postIdea(input: { text: string; anonymous: boolean }) {
+    postIdea(token: string, input: { text: string; anonymous: boolean }) {
       const { title, body } = splitIdea(input.text);
       const payload: Record<string, unknown> = { kind: 'idea', title, anonymous: input.anonymous };
       if (body) payload.body = body;
-      return guarded(() => write('POST', `/api/apps/${encodeURIComponent(app)}/posts`, payload));
+      return write(token, 'POST', `/api/apps/${encodeURIComponent(app)}/posts`, payload);
     },
-    async vote(id: string): Promise<RateSubmitResult & { votes?: number; voted?: boolean }> {
-      const r = await guarded(() => write('POST', `/api/posts/${encodeURIComponent(id)}/vote`));
+    async vote(token: string, id: string): Promise<RateSubmitResult & { votes?: number; voted?: boolean }> {
+      const r = await write(token, 'POST', `/api/posts/${encodeURIComponent(id)}/vote`);
       if (!r.ok) return r;
       return { ok: true, status: r.status, votes: Number(r.json?.votes), voted: !!r.json?.voted };
     },
@@ -312,6 +393,10 @@ export const RATE_SHEET_CSS = `
 .nq-rate-seg-btn[aria-pressed="true"] { background:var(--nq-cc-card-bg, #fff);
   color:var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348)); box-shadow:0 1px 4px rgba(31,35,72,.16); }
 .nq-rate-text { min-height:84px; }
+.nq-rate-count { margin:4px 2px 0; text-align:right; font-size:12px; font-weight:600;
+  color:var(--nq-cc-menu-muted, rgba(31,35,72,.5)); }
+.nq-rate-count.nq-rate-over { color:var(--nq-cc-danger, #d94432); }
+.nq-rate-count[hidden] { display:none; }
 .nq-rate-similar[hidden] { display:none; }
 .nq-rate-similar-head { margin:14px 0 6px; font-size:12px; font-weight:700; letter-spacing:.08em;
   text-transform:uppercase; color:var(--nq-cc-menu-muted, rgba(31,35,72,.5)); }
@@ -373,8 +458,9 @@ export function openRateAppSheet(
         <button type="button" class="nq-rate-seg-btn" data-kind="review" aria-pressed="true">${escapeHtml(t('shell.rateReview'))}</button>
         <button type="button" class="nq-rate-seg-btn" data-kind="idea" aria-pressed="false">${escapeHtml(t('shell.fbIdea'))}</button>
       </div>
-      <textarea class="nq-fb-input nq-rate-text" id="nq-rate-text" maxlength="1000"
-        aria-label="${escapeHtml(t('shell.rateReview'))}"></textarea>
+      <textarea class="nq-fb-input nq-rate-text" id="nq-rate-text"
+        aria-label="${escapeHtml(t('shell.rateReview'))}" aria-describedby="nq-rate-count"></textarea>
+      <div class="nq-rate-count" id="nq-rate-count" aria-live="polite" hidden></div>
       <div class="nq-rate-similar" id="nq-rate-similar" hidden>
         <div class="nq-rate-similar-head">${escapeHtml(t('shell.rateAlready'))}</div>
         <div id="nq-rate-similar-list"></div>
@@ -392,6 +478,7 @@ export function openRateAppSheet(
   const msgEl = q<HTMLElement>('#nq-rate-msg');
   const sendBtn = q<HTMLButtonElement>('#nq-rate-send');
   const footEl = q<HTMLElement>('#nq-rate-foot');
+  const countEl = q<HTMLElement>('#nq-rate-count');
   const similarBox = q<HTMLElement>('#nq-rate-similar');
   const similarList = q<HTMLElement>('#nq-rate-similar-list');
   const starBtns = [...scrim.querySelectorAll<HTMLButtonElement>('.nq-rate-star')];
@@ -403,7 +490,8 @@ export function openRateAppSheet(
 
   const say = (key: string | null, info = false): void => {
     msgEl.hidden = !key;
-    msgEl.textContent = key ? t(key) : '';
+    msgEl.dataset.key = key ?? '';
+    msgEl.textContent = key ? t(key, { max: RATE_MAX[kind] }) : '';
     msgEl.classList.toggle('nq-rate-info', info);
   };
 
@@ -435,27 +523,42 @@ export function openRateAppSheet(
   function setKind(next: RateKind): void {
     kind = next;
     for (const b of segBtns) b.setAttribute('aria-pressed', String(b.dataset.kind === kind));
-    textEl.maxLength = kind === 'idea' ? 2000 : 1000;
     textEl.placeholder = t(kind === 'idea' ? 'shell.ratePlaceholderIdea' : 'shell.ratePlaceholderReview');
     textEl.setAttribute('aria-label', t(kind === 'idea' ? 'shell.fbIdea' : 'shell.rateReview'));
     say(null);
-    if (kind === 'review') similarBox.hidden = true;
-    else scheduleSimilar();
+    paintCount();
+    if (kind === 'review') { similarSeq++; similarBox.hidden = true; } else scheduleSimilar();
   }
   for (const b of segBtns) b.addEventListener('click', () => setKind(b.dataset.kind as RateKind));
+
+  /** The live counter. No maxlength on the box: a paste past the limit is
+   *  kept whole and shown as over, never cut. Visible from 90% of the limit,
+   *  and an error (with the inline message) once over it. */
+  function paintCount(): void {
+    const max = RATE_MAX[kind];
+    const len = textEl.value.trim().length;
+    countEl.textContent = `${len} / ${max}`;
+    countEl.hidden = len < max * 0.9;
+    const over = len > max;
+    countEl.classList.toggle('nq-rate-over', over);
+    textEl.setAttribute('aria-invalid', String(over));
+    if (over) say('shell.rateErrLong');
+    else if (msgEl.dataset.key === 'shell.rateErrLong') say(null);
+  }
 
   // ---- similar ideas, debounced ---------------------------------------------
   let similarTimer: ReturnType<typeof setTimeout> | undefined;
   let similarSeq = 0;
   function scheduleSimilar(): void {
+    // Bumped FIRST, before any early return: an answer already in flight for
+    // an older query (or for text since cleared) must never paint.
+    const seq = ++similarSeq;
     clearTimeout(similarTimer);
     if (kind !== 'idea') return;
     const query = textEl.value.trim();
     if (query.length < 4) { similarBox.hidden = true; return; }
     similarTimer = setTimeout(async () => {
-      const seq = ++similarSeq;
       const posts = await client.similar(query);
-      // A slower answer to an older query must not overwrite a newer one.
       if (seq !== similarSeq || kind !== 'idea' || !scrim.isConnected) return;
       renderSimilar(posts);
     }, 400);
@@ -479,94 +582,141 @@ export function openRateAppSheet(
         btn.setAttribute('aria-pressed', String(voted));
       };
       paint(post.votes, !!post.voted);
-      btn.addEventListener('click', async () => {
-        if (!(await ensureConnected())) return;
+      // Synchronous up to authorize(), for the same popup reason as Send.
+      btn.addEventListener('click', () => {
+        if (btn.disabled) return;
+        const pending = startAuth();
+        if (!pending) return;
         btn.disabled = true;
-        const r = await client.vote(post.id);
-        btn.disabled = false;
-        if (!r.ok) { say(r.error ?? 'shell.fbFailed'); return; }
-        say(null);
-        paint(Number.isFinite(r.votes) ? r.votes! : post.votes, !!r.voted);
-        renderFoot();
+        void (async () => {
+          const token = await pending;
+          if (typeof token !== 'string') { btn.disabled = false; say(token.error); return; }
+          const r = await client.vote(token, post.id);
+          btn.disabled = false;
+          if (!r.ok) { say(r.error ?? 'shell.fbFailed'); return; }
+          say(null);
+          paint(Number.isFinite(r.votes) ? r.votes! : post.votes, !!r.voted);
+        })();
       });
       item.append(title, btn);
       similarList.appendChild(item);
     }
   }
 
-  // ---- wallet required -------------------------------------------------------
-  /** True when an account is connected. Otherwise the FIRST tap explains and
-   *  turns Send into Connect wallet; the next one opens the wallet. The text
-   *  stays where it is either way. */
+  // ---- wallet required, signing in the tap ------------------------------------
+  /** Connect, from a tap. The FIRST tap while signed out explains and turns
+   *  Send into Connect wallet; the next opens the wallet. Once connected it
+   *  stops: a sign popup opened after the connect popup's promise is outside
+   *  any gesture and gets blocked, so sending takes one more tap. */
   let askedToConnect = false;
-  async function ensureConnected(): Promise<boolean> {
-    if (wallet.account) return true;
+  async function connectFlow(): Promise<void> {
     if (!askedToConnect) {
       askedToConnect = true;
       say('shell.rateConnectFirst', true);
       sendBtn.textContent = t('shell.connectWallet');
-      return false;
+      return;
     }
     try { await wallet.connect(); } catch { /* dismissed: still not connected */ }
-    if (!wallet.account) return false;
+    if (!wallet.account) return;
     askedToConnect = false;
     say(null);
     sendBtn.textContent = t('shell.fbSend');
     renderFoot();
-    // Connected, and deliberately NOT carried on into signing: the Hub opens
-    // its signing popup as a new window, and a popup opened at the end of
-    // another popup's promise is no longer inside a user gesture, so browsers
-    // block it. One more tap on Send is the reliable route.
-    return false;
+    void client.prefetch();
   }
+
+  /** Called synchronously in a tap. Returns the token promise, or null after
+   *  saying what the person has to do (connect, or tap once more). */
+  function startAuth(): Promise<string | { error: string }> | null {
+    if (!wallet.account) { void connectFlow(); return null; }
+    const pending = client.authorize();
+    if (pending === 'not-connected') { void connectFlow(); return null; }
+    if (pending === 'not-ready') {
+      say(client.prefetchError() ?? 'shell.rateNotReady', !client.prefetchError());
+      return null;
+    }
+    return pending;
+  }
+
+  // The challenge is fetched now, and refreshed before its 10 minute TTL, so
+  // the tap that sends can sign without waiting on the network first.
+  void client.prefetch();
+  const refresh = setInterval(() => { void client.prefetch(); }, CHALLENGE_REFRESH_MS);
+  const unsubscribe = wallet.onAccountChange(() => { renderFoot(); void client.prefetch(); });
 
   const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') close(); };
   function close(): void {
     clearTimeout(similarTimer);
+    clearInterval(refresh);
+    unsubscribe();
+    similarSeq++;
     scrim.remove();
     doc.removeEventListener('keydown', onKey);
   }
   scrim.addEventListener('pointerdown', (e) => { if (e.target === scrim) close(); });
   doc.addEventListener('keydown', onKey);
-  textEl.addEventListener('input', () => { say(null); scheduleSimilar(); });
+  textEl.addEventListener('input', () => {
+    if (msgEl.dataset.key !== 'shell.rateErrLong') say(null);
+    paintCount();
+    scheduleSimilar();
+  });
   anonEl.addEventListener('change', renderFoot);
 
-  sendBtn.addEventListener('click', async () => {
+  /** Set once the idea is on the board. A retry after that (the rating half
+   *  failed) must never post the same idea twice. */
+  let ideaPosted = false;
+
+  sendBtn.addEventListener('click', () => {
     if (busy) return;
     const input: RateInput = { kind, stars: starCount, text: textEl.value, anonymous: anonEl.checked };
     const errKey = validateRateInput(input);
     if (errKey) { say(errKey); return; }
-    if (!(await ensureConnected())) return;
+    // Nothing above this line awaits: authorize() may open the Hub popup.
+    const pending = startAuth();
+    if (!pending) return;
 
     busy = true;
     sendBtn.disabled = true;
     sendBtn.textContent = t('shell.fbSending');
     say(null);
-    let result: RateSubmitResult;
-    if (kind === 'review') {
-      result = await client.rate({ stars: starCount, text: input.text, anonymous: input.anonymous });
-    } else {
-      result = await client.postIdea({ text: input.text, anonymous: input.anonymous });
-      // Stars tapped on the Idea tab are a rating too. Sent without text, so
-      // an earlier written review is the server's to keep (see the contract).
-      if (result.ok && starCount > 0) {
-        const r = await client.rate({ stars: starCount, anonymous: input.anonymous });
-        if (!r.ok) result = r;
+    void (async () => {
+      const token = await pending;
+      let result: RateSubmitResult;
+      let note: string | null = null;
+      if (typeof token !== 'string') {
+        result = { ok: false, status: 0, error: token.error };
+      } else if (kind === 'review') {
+        result = await client.rate(token, { stars: starCount, text: input.text, anonymous: input.anonymous });
+      } else {
+        result = ideaPosted ? { ok: true, status: 200 } : await client.postIdea(token, { text: input.text, anonymous: input.anonymous });
+        if (result.ok) {
+          ideaPosted = true;
+          // Stars tapped on the Idea tab are a rating too, sent as { stars }
+          // alone: with no text the server keeps any stored review text, with
+          // no anonymous it keeps the stored flag, and a first rating defaults
+          // to anonymous (nimiq.build PR #3).
+          if (starCount > 0) {
+            const r = await client.rate(token, { stars: starCount });
+            // The idea is posted; nothing is left to resend. Close, and say
+            // the rating half did not save.
+            if (!r.ok) note = 'shell.rateIdeaNoRating';
+          }
+        }
       }
-    }
-    busy = false;
-    sendBtn.disabled = false;
-    sendBtn.textContent = t('shell.fbSend');
-    renderFoot();
+      busy = false;
+      sendBtn.disabled = false;
+      sendBtn.textContent = t('shell.fbSend');
+      renderFoot();
 
-    if (result.ok) {
-      close();
-      sheetToast(doc, t('shell.rateThanks'), options.theme);
-      options.onSubmitted?.(result);
-      return;
-    }
-    // Failed: the sheet stays, the text stays.
-    say(result.error ?? 'shell.fbFailed');
+      if (result.ok) {
+        close();
+        sheetToast(doc, t(note ?? 'shell.rateThanks'), options.theme);
+        options.onSubmitted?.(result);
+        return;
+      }
+      // Failed: the sheet stays, the text stays.
+      say(result.error ?? 'shell.fbFailed');
+    })();
   });
 
   setKind('review');
