@@ -469,7 +469,8 @@ export function ensureSheetStyles(doc: Document, style: StyleInjection = {}): vo
   injectStyle(SHEET_STYLE_ID, REPORT_SHEET_CSS, style, doc);
 }
 
-function escapeHtml(s: string): string {
+/** @internal Shared with the rate sheet. */
+export function escapeHtml(s: string): string {
   return s
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -478,7 +479,8 @@ function escapeHtml(s: string): string {
     .replace(/'/g, '&#39;');
 }
 
-function toast(doc: Document, msg: string, theme?: ShellTheme): void {
+/** @internal Shared with the rate sheet. */
+export function sheetToast(doc: Document, msg: string, theme?: ShellTheme): void {
   const node = doc.createElement('div');
   node.className = 'nq-fb-toast';
   node.setAttribute('role', 'status');
@@ -592,7 +594,7 @@ export function openReportBugSheet(
 
     if (result.ok) {
       close();
-      toast(doc, t('shell.fbThanks'), options.theme);
+      sheetToast(doc, t('shell.fbThanks'), options.theme);
       options.onSubmitted?.(result);
       return;
     }

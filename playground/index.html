@@ -275,6 +275,14 @@
           <p class="hint">Only applies to the Mock backend. A cancel must stay silent (closing a wallet dialog is a normal outcome, not an error); a failure must say so.</p>
         </fieldset>
         <fieldset>
+          <legend>Rate this app</legend>
+          <label><input type="radio" name="rate" value="off"> Wire nothing (derive from the hostname)</label>
+          <label><input type="radio" name="rate" value="none"> No row (<code>rateApp: false</code>)</label>
+          <label><input type="radio" name="rate" value="stub" checked> Row, stub server (in page)</label>
+          <label><input type="radio" name="rate" value="fail"> Row, stub server answers 503</label>
+          <p class="hint">The stub answers the nimiq.build v1 contract from inside this page (challenge, session, rating, idea, vote, similar), so nothing leaves the browser. Type at least four characters on the Idea tab to see "Already asked". Signed out, Send asks for a wallet first. <b>503</b> shows the error path: the text stays.</p>
+        </fieldset>
+        <fieldset>
           <legend>Report a bug</legend>
           <label><input type="radio" name="bug" value="off"> Wire nothing (derive from the hostname)</label>
           <label><input type="radio" name="bug" value="none"> No row (<code>reportBug: false</code>)</label>
@@ -697,6 +705,47 @@ function renderAddressBook() {
   });
 }
 
+/* ------------------------------------------------ nimiq.build stub server
+   Answers the feedback contract in page, for the "Rate this app" switch. Only
+   requests to RATE_STUB are intercepted; everything else is the real fetch. */
+const RATE_STUB = 'https://nimiq.build.stub';
+const stubIdeas = [
+  { id: 'p1', title: 'Sort and filter the shop', votes: 23, voted: false },
+  { id: 'p2', title: 'Dark mode', votes: 11, voted: false },
+  { id: 'p3', title: 'Show prices in my currency', votes: 7, voted: false },
+];
+const realFetch = window.fetch.bind(window);
+window.fetch = async (input, init = {}) => {
+  const url = typeof input === 'string' ? input : input.url;
+  if (!url.startsWith(RATE_STUB)) return realFetch(input, init);
+  const u = new URL(url);
+  const method = init.method || 'GET';
+  const body = init.body ? JSON.parse(init.body) : undefined;
+  const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
+  await new Promise((r) => setTimeout(r, 250));
+  log('info', `stub ${method} ${u.pathname}${u.search}`, body ?? '');
+  if (radio('rate') === 'fail' && method !== 'GET') return json(503, { error: 'unavailable' });
+  if (u.pathname === '/api/challenge') {
+    const nonce = Math.random().toString(16).slice(2, 10);
+    return json(200, { nonce, message: `nimiq.build sign-in\napp: ${u.searchParams.get('app')}\nnonce: ${nonce}` });
+  }
+  if (u.pathname === '/api/session') return json(200, { token: 'stub-token', display: 'NQ12 ... AB34' });
+  if (u.pathname.endsWith('/similar')) {
+    const words = (u.searchParams.get('q') || '').toLowerCase().split(/\W+/).filter((w) => w.length > 2);
+    return json(200, { posts: stubIdeas.filter((p) => words.some((w) => p.title.toLowerCase().includes(w))) });
+  }
+  if (u.pathname.endsWith('/rating')) return json(200, { rating: body });
+  if (u.pathname.endsWith('/posts')) return json(200, { post: { id: 'p' + Date.now(), ...body } });
+  const vote = /^\/api\/posts\/([^/]+)\/vote$/.exec(u.pathname);
+  if (vote) {
+    const p = stubIdeas.find((x) => x.id === vote[1]);
+    if (!p) return json(404, { error: 'not_found' });
+    p.voted = !p.voted; p.votes += p.voted ? 1 : -1;
+    return json(200, { votes: p.votes, voted: p.voted });
+  }
+  return json(404, { error: 'not_found' });
+};
+
 /* ------------------------------------------------------------------ mount */
 const i18n = createI18n({ locales: mergeLocales(shellLocales), fallback: 'en' });
 i18n.onChange((id) => { log('info', 'i18n.setLanguage()', id); renderState(); });
@@ -768,6 +817,11 @@ function buildOptions() {
       add: (entry) => { contacts.push(entry); saveContacts(); log('info', 'contacts.add()', entry); },
     };
   }
+
+  const rateMode = radio('rate');
+  // 'off' derives from location.hostname: localhost derives to no app, no row.
+  if (rateMode === 'none') o.rateApp = false;
+  if (rateMode === 'stub' || rateMode === 'fail') o.rateApp = { app: 'nimiq.cool', server: RATE_STUB };
 
   const bug = radio('bug');
   // 'off' wires nothing and lets the default derive a repo from location.hostname.

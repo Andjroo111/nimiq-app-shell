@@ -165,6 +165,9 @@ export function createWallet(
     signMessage(message: string): Promise<SignMessageResult> {
       return backend.signMessage(message);
     },
+    prepareSigning(): Promise<void> {
+      return backend.prepareSigning ? backend.prepareSigning() : Promise.resolve();
+    },
     onAccountChange(cb: AccountChangeListener): () => void {
       listeners.add(cb);
       return () => listeners.delete(cb);

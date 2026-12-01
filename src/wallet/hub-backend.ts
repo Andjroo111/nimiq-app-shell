@@ -186,28 +186,39 @@ export class HubBackend implements WalletBackend {
     return { txHash: result.hash, serializedTx: result.serializedTx };
   }
 
-  async signMessage(message: string): Promise<SignMessageResult> {
-    const client = await this.resolveClient();
+  /** Load the Hub client now (a dynamic import), so signMessage can open
+   *  its popup without awaiting anything first. */
+  async prepareSigning(): Promise<void> {
+    await this.resolveClient();
+  }
+
+  /** Not `async`, on purpose: with the client already loaded, the Hub popup
+   *  opens synchronously inside this call (PopupRequestBehavior.request
+   *  creates it before its first await), so a tap that calls this keeps its
+   *  user gesture and Safari does not block the popup. Before the client is
+   *  loaded it falls back to loading first. */
+  signMessage(message: string): Promise<SignMessageResult> {
+    if (!this.client) return this.resolveClient().then(() => this.signMessage(message));
     if (!this.current) {
-      throw new Error('Hub: connect a wallet before signing');
+      return Promise.reject(new Error('Hub: connect a wallet before signing'));
     }
+    const signer = this.current.address;
     // Hub/Keyguard applies the Nimiq signed-message prefix to the STRING
     // message before hashing+signing, and returns the pubkey/signature as raw
-    // bytes — hex-encode them into the proof shape a verifier deserialises.
-    const result = await client.signMessage({
+    // bytes, so hex-encode them into the proof shape a verifier deserialises.
+    return this.client.signMessage({
       appName: this.appName,
-      signer: this.current.address,
+      signer,
       message,
-    });
-    return {
-      address: this.current.address,
+    }).then((result) => ({
+      address: signer,
       message,
       publicKeyHex: bytesToHex(result.signerPublicKey),
       signatureHex: bytesToHex(result.signature),
       // Hub's signMessage takes no prefix argument, so this is the Keyguard's
       // SIGNED_MESSAGE path, not CONNECT_CHALLENGE.
-      prefix: 'signed-message',
-    };
+      prefix: 'signed-message' as const,
+    }));
   }
 
   disconnect(): void {
