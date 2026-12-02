@@ -3,6 +3,13 @@
 Started at v0.35.0. Earlier releases are in the git log (`release:` commits) and in
 docs/NEXT-SESSION.md.
 
+## v0.35.2
+
+| Change | What it does for an app |
+|---|---|
+| The rate sheet, the bug sheet and their toast keep their own ink | On a host whose dark mode turns its ink light, the sheets' title, typed text, tabs and Send were pale lavender on white (nimiq.cool, iPhone, dark mode). The sheets sit outside `.nq-cc` and inherited that ink. Each scrim now pins its surface, ink, muted, accent and button tokens and `color-scheme: light`, so no host needs a patch. A `theme` passed to the mini wallet still wins. |
+| Placeholders | Use the muted ink, readable on the white field. |
+
 ## v0.35.1
 
 | Change | What it does for an app |

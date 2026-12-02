@@ -419,10 +419,30 @@ export const BUG_ICON =
   'M16.2 12.2 18.4 10.8 19 8.9M17 15h3.6M16.2 17.8 18.4 19.2 19 21.1"/>' +
   '<path d="M10.8 7.6 9.5 5.9 8 5.3M13.2 7.6 14.5 5.9 16 5.3"/></g></svg>';
 
+/** @internal The ink a portalled sheet declares for ITSELF.
+ *
+ *  A sheet is a PORTAL on document.body, outside .nq-cc, so it inherits the
+ *  host page's custom properties. A host whose dark mode turns its ink light
+ *  (nimiq.cool maps --nimiq-blue to #ECEAFC) then painted the white rate
+ *  sheet's title, typed text and Send in pale lavender on white (Andrew's
+ *  phone, 2026-12-02). The sheet is a light surface in every scheme, so it
+ *  pins its surface, ink, muted, line, accent and button tokens here, on the
+ *  scrim, where they beat anything inherited. A host that wants its brand in
+ *  the sheet passes `theme`, which is stamped INLINE on the scrim and so still
+ *  wins over these. `color-scheme: light` keeps the textarea, checkbox and
+ *  caret on light UI too. */
+export const SHEET_INK = `color-scheme:light;
+  --nimiq-blue:#1f2348; --nq-cc-menu-bg:#fff; --nq-cc-card-bg:#fff; --nq-cc-menu-fg:#1f2348;
+  --nq-cc-menu-muted:rgba(31,35,72,.6); --nq-cc-menu-line:rgba(31,35,72,.15);
+  --nq-cc-menu-hover:rgba(31,35,72,.06); --nq-cc-accent:#0582ca; --nq-cc-danger:#d94432;
+  --nq-cc-connect-bg:#1f2348; --nq-cc-connect-fg:#fff; --nq-cc-send-bg:#0582ca; --nq-cc-send-fg:#fff;
+  --nq-cc-star:#fc8702; --nq-cc-scrim:#1f2348;`;
+
 /** The bug sheet's CSS (also the fullscreen prompt's), exported so
  *  MINI_WALLET_CSS can carry it for a host that ships the stylesheet itself. */
 export const REPORT_SHEET_CSS = `
-.nq-fb-scrim { position:fixed; inset:0; z-index:10000; display:flex; align-items:center;
+.nq-fb-scrim { ${SHEET_INK}
+  position:fixed; inset:0; z-index:10000; display:flex; align-items:center;
   justify-content:center; padding:16px;
   background:color-mix(in srgb, var(--nq-cc-scrim, var(--nimiq-blue, #1f2348)) 50%, transparent);
   font-family:var(--nq-cc-font, 'Mulish','Muli',system-ui,sans-serif); }
@@ -439,6 +459,7 @@ export const REPORT_SHEET_CSS = `
   border-radius:6px; background:var(--nq-cc-card-bg, #fff); color:var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348));
   font-family:inherit; font-size:15px; font-weight:600; }
 .nq-fb-input:focus-visible { outline:2px solid var(--nq-cc-accent, var(--nimiq-light-blue, #0582ca)); outline-offset:-1px; }
+.nq-fb-input::placeholder { color:var(--nq-cc-menu-muted, rgba(31,35,72,.6)); opacity:1; }
 textarea.nq-fb-input { min-height:104px; resize:vertical; font-weight:400; line-height:1.35; }
 .nq-fb-diag { display:flex; align-items:center; gap:8px; margin-bottom:12px; font-size:13px;
   font-weight:600; color:var(--nq-cc-menu-muted, rgba(31,35,72,.6)); cursor:pointer; }
@@ -457,7 +478,8 @@ textarea.nq-fb-input { min-height:104px; resize:vertical; font-weight:400; line-
 .nq-fb-send:hover { background:color-mix(in srgb, var(--nq-cc-send-bg, var(--nimiq-light-blue, #0582ca)) 88%, black); }
 .nq-fb-send[disabled] { opacity:.6; cursor:default; }
 .nq-fb-cancel:focus-visible, .nq-fb-send:focus-visible { outline:2px solid var(--nq-cc-accent, var(--nimiq-light-blue, #0582ca)); outline-offset:2px; }
-.nq-fb-toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); z-index:10001;
+.nq-fb-toast { ${SHEET_INK}
+  position:fixed; left:50%; bottom:24px; transform:translateX(-50%); z-index:10001;
   padding:11px 16px; border-radius:6px;
   background:var(--nq-cc-connect-bg, var(--nimiq-blue, #1f2348)); color:var(--nq-cc-connect-fg, #fff);
   font-family:var(--nq-cc-font, 'Mulish','Muli',system-ui,sans-serif); font-size:14px; font-weight:600;

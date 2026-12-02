@@ -1141,6 +1141,12 @@ Pass `theme` and the mini wallet stops looking like a Nimiq control someone
 dropped onto your page. Eleven tokens, all optional; anything you leave out
 stays Nimiq.
 
+**The sheets ignore your page's ink (v0.35.2).** The rate sheet, the bug sheet
+and their toast sit on `document.body`, outside the control, so they used to
+inherit the page's custom properties: a dark mode that turns `--nimiq-blue`
+light made them pale lavender on white. They now declare their own light
+surface, ink and `color-scheme: light`. Only `theme` reaches them.
+
 ```ts
 mountMiniWallet(document.querySelector('#wallet-slot')!, {
   wallet, i18n,
