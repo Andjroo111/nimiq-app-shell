@@ -90,6 +90,7 @@ export default {
   "shell.rateErrStars": "Hãy chạm vào một ngôi sao trước.",
   "shell.rateErrIdea": "Hãy viết ý tưởng trước, ít nhất 3 ký tự.",
   "shell.rateErrSign": "Ví không ký, nên chưa gửi gì cả.",
+  "shell.rateErrSignHub": "Ví không ký, nên chưa gửi gì cả. Hãy đăng nhập Nimiq Wallet trên trình duyệt này tại wallet.nimiq.com rồi thử lại.",
   "shell.rateErrLimited": "Quá nhiều bài đăng lúc này. Đợi một phút nhé.",
   "shell.rateErrUnknownApp": "Bảng góp ý chưa biết ứng dụng này.",
   "shell.rateThanks": "Cảm ơn! Đã đăng.",

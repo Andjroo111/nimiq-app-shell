@@ -401,8 +401,14 @@ describe('the wire format (nimiq.build v1)', () => {
     const c3 = client(makeWallet(true, 'decline'));
     await c3.prefetch();
     const out = await (c3.authorize() as Promise<string | { error: string }>);
-    expect(out).toEqual({ error: 'shell.rateErrSign' });
+    // A Hub wallet that declines says where to log in (12-03, Brave knew no wallet).
+    expect(out).toEqual({ error: 'shell.rateErrSignHub' });
     expect(calls.map(path)).not.toContain('POST /api/session');
+    // Nimiq Pay has no Hub to log in to: it keeps the plain message.
+    const pay = Object.assign(makeWallet(true, 'decline'), { mode: 'miniapp' as const });
+    const c4 = client(pay);
+    await c4.prefetch();
+    expect(await (c4.authorize() as Promise<string | { error: string }>)).toEqual({ error: 'shell.rateErrSign' });
   });
 });
 

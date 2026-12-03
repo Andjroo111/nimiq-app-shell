@@ -93,6 +93,7 @@ export default {
   "shell.rateErrStars": "请先点一颗星。",
   "shell.rateErrIdea": "请先写下你的建议，至少 3 个字符。",
   "shell.rateErrSign": "钱包没有签名，所以没有发送任何内容。",
+  "shell.rateErrSignHub": "钱包没有签名，所以没有发送任何内容。请在此浏览器中登录 wallet.nimiq.com 上的 Nimiq Wallet，然后重试。",
   "shell.rateErrLimited": "刚才发布太多了，请稍等一分钟。",
   "shell.rateErrUnknownApp": "反馈板还不认识这个应用。",
   "shell.rateThanks": "谢谢！已发布。",

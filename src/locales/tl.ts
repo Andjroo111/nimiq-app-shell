@@ -93,6 +93,7 @@ export default {
   "shell.rateErrStars": "Pumindot muna ng bituin.",
   "shell.rateErrIdea": "Isulat muna ang ideya mo, hindi bababa sa 3 character.",
   "shell.rateErrSign": "Hindi pumirma ang wallet, kaya walang naipadala.",
+  "shell.rateErrSignHub": "Hindi pumirma ang wallet, kaya walang naipadala. Mag-log in sa iyong Nimiq Wallet sa browser na ito sa wallet.nimiq.com, saka subukan ulit.",
   "shell.rateErrLimited": "Sobrang dami ng post ngayon. Maghintay ng isang minuto.",
   "shell.rateErrUnknownApp": "Hindi pa kilala ng feedback board ang app na ito.",
   "shell.rateThanks": "Salamat! Naka-post na.",

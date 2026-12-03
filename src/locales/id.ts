@@ -90,6 +90,7 @@ export default {
   "shell.rateErrStars": "Ketuk bintang dulu.",
   "shell.rateErrIdea": "Tulis idemu dulu, minimal 3 karakter.",
   "shell.rateErrSign": "Dompet tidak menandatangani, jadi tidak ada yang terkirim.",
+  "shell.rateErrSignHub": "Dompet tidak menandatangani, jadi tidak ada yang terkirim. Masuk ke Nimiq Wallet kamu di browser ini lewat wallet.nimiq.com, lalu coba lagi.",
   "shell.rateErrLimited": "Terlalu banyak postingan saat ini. Tunggu sebentar.",
   "shell.rateErrUnknownApp": "Papan masukan belum mengenal aplikasi ini.",
   "shell.rateThanks": "Terima kasih! Terkirim.",

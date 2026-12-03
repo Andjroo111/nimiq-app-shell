@@ -90,6 +90,7 @@ export default {
   "shell.rateErrStars": "Taɓa tauraro da farko.",
   "shell.rateErrIdea": "Rubuta shawararka da farko, aƙalla haruffa 3.",
   "shell.rateErrSign": "Walat ba ta sa hannu ba, don haka ba a aika komai ba.",
+  "shell.rateErrSignHub": "Walat ba ta sa hannu ba, don haka ba a aika komai ba. Shiga Nimiq Wallet ɗinka a wannan burauzar a wallet.nimiq.com, sannan ka sake gwadawa.",
   "shell.rateErrLimited": "Saƙonni sun yi yawa yanzu. Jira minti ɗaya.",
   "shell.rateErrUnknownApp": "Allon ra’ayoyi bai san wannan manhaja ba tukuna.",
   "shell.rateThanks": "Na gode! An saka.",

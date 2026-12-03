@@ -89,6 +89,7 @@ export default {
   'shell.rateErrStars': 'Touche d\'abord une étoile.',
   'shell.rateErrIdea': 'Écris d\'abord ton idée, au moins 3 caractères.',
   'shell.rateErrSign': 'Le wallet n\'a pas signé, rien n\'a été envoyé.',
+  'shell.rateErrSignHub': 'Ton wallet n\'a pas signé, rien n\'a été envoyé. Connecte-toi à ton Nimiq Wallet dans ce navigateur sur wallet.nimiq.com, puis réessaie.',
   'shell.rateErrLimited': 'Trop de publications pour le moment. Attends une minute.',
   'shell.rateErrUnknownApp': 'Le tableau des avis ne connaît pas encore cette app.',
   'shell.rateThanks': 'Merci ! Publié.',

@@ -90,6 +90,7 @@ export default {
   'shell.rateErrStars': 'Tap a star first.',
   'shell.rateErrIdea': 'Write your idea first, at least 3 characters.',
   'shell.rateErrSign': 'The wallet did not sign, so nothing was sent.',
+  'shell.rateErrSignHub': 'Your wallet did not sign, so nothing was sent. Log in to your Nimiq Wallet in this browser at wallet.nimiq.com, then try again.',
   'shell.rateErrLimited': 'Too many posts just now. Give it a minute.',
   'shell.rateErrUnknownApp': 'The feedback board does not know this app yet.',
   'shell.rateThanks': 'Thanks! Posted.',

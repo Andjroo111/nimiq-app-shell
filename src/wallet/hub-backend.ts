@@ -1,8 +1,10 @@
 // Hub backend — standalone web wallet via @nimiq/hub-api, the same pattern
 // Hashmark ships (app/src/client/hub.ts).
 //
-//   - chooseAddress: popup on desktop (resolves {address,label}); full-page
-//     redirect on mobile (resolves null, result returns via hub.on()).
+//   - chooseAddress: a popup everywhere, phones included (@nimiq/hub-api's
+//     default behavior; on iOS the popup opens as a tab). It resolves
+//     {address,label}. A full-page redirect would resolve null and return via
+//     hub.on(), which nothing here wires, so never pass RedirectRequestBehavior.
 //   - signTransaction: a basic NIM transfer (recipientType=0, flags=0). HTLC /
 //     contract-creation is intentionally NOT exposed here — apps that need it
 //     drop to @nimiq/hub-api directly (see Hashmark signHtlcCreation).

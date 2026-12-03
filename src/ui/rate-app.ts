@@ -310,7 +310,10 @@ export function createRateClient(opts: { app: string; server: string; wallet: Wa
         signed = await signing;
       } catch {
         void prefetch(true);
-        return { error: 'shell.rateErrSign' };
+        // A Hub that knows no wallet in THIS browser shows an empty account list,
+        // and closing it lands here. Browsers keep the Hub login apart (Brave and
+        // Safari on one phone, 12-03), so say where to log in, not only that it failed.
+        return { error: wallet.mode === 'hub' ? 'shell.rateErrSignHub' : 'shell.rateErrSign' };
       }
       try {
         const session = await call('POST', '/api/session', {
