@@ -81,7 +81,10 @@ export function feeBps(kind: FeeKind, level: MemberLevel = 0): number {
 /** The fee on `luna`, rounded DOWN in the payer's favour, never below 0. */
 export function feeLuna(kind: FeeKind, luna: number, level: MemberLevel = 0): number {
   if (!Number.isFinite(luna) || luna <= 0) return 0;
-  return Math.floor((luna * feeBps(kind, level)) / 10_000);
+  // Split so luna x bps never passes 2^53 (it would above ~300M NIM).
+  const bps = feeBps(kind, level);
+  const whole = Math.floor(luna / 10_000);
+  return whole * bps + Math.floor(((luna - whole * 10_000) * bps) / 10_000);
 }
 
 /** "3%", "0.30%", "0.75%": whole percents bare, the rest to two places, in

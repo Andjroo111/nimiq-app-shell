@@ -132,7 +132,7 @@ export default {
   'shell.feeRowPay': 'Pagando ou enviando NIM',
   'shell.feeRowSwap': 'Trocando',
   'shell.feeRowWin': 'Ganhando uma aposta ou partida',
-  'shell.feeRowEarn': 'Ganhando ou vendendo',
+  'shell.feeRowEarn': 'Recebendo ou vendendo',
   'shell.feeSame': 'igual',
   'shell.date': 'Data',
   'shell.message': 'Mensagem',

@@ -30,6 +30,8 @@ describe('the rule', () => {
     expect(feeLuna('earn', 100 * NIM, 0)).toBe(3 * NIM);
     expect(feeLuna('pay', 100 * NIM, 0)).toBe(0);
     expect(feeLuna('win', -5, 0)).toBe(0);
+    // past 2^53 / 300: exact, where a plain luna * bps would round
+    expect(feeLuna('earn', 900_000_000 * NIM + 33_333, 0)).toBe(2_700_000_000_000 + 999);
   });
   test('percents: whole bare, the rest to two places', () => {
     expect(fmtFeeBps(300, 'en')).toBe('3%');
