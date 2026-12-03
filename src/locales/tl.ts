@@ -112,7 +112,7 @@ export default {
   "shell.staked": "Naka-stake",
   "shell.transactions": "Mga transaksyon",
   "shell.transaction": "Transaksyon",
-  "shell.allTransactions": "Lahat ng transaksyon",
+  "shell.viewTransactions": "Tingnan ang mga transaksyon",
   "shell.noTransactions": "Wala pang transaksyon",
   "shell.historyFailed": "Hindi ma-load ang mga transaksyon",
   "shell.loadMore": "Mag-load pa",

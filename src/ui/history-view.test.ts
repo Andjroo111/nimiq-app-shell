@@ -215,6 +215,9 @@ describe('spendable and staked on the account row', () => {
     await settle();
     asked.handle.open();
     await settle();
+    expect(q(asked.host, '.nq-cc-tx-all')).not.toBeNull();
+    q(asked.host, '.nq-cc-tx-all')!.click();
+    await settle();
     expect(methods).toContain('getTransactionsByAddress');
   });
 
@@ -234,44 +237,58 @@ describe('transaction history', () => {
     from: STRANGER, to: ME, value: 1_00000 * n, fee: 0, recipientData: '', executionResult: true, ...extra,
   });
 
-  test('no history request while the menu is closed; one when it opens; none on a quick reopen', async () => {
+  /** Open the menu, then the list: the only path that reads. */
+  const openList = async (host: HTMLElement, handle: { open(): void }, n?: number): Promise<void> => {
+    handle.open();
+    await settle();
+    q(host, '.nq-cc-tx-all')!.click();
+    await settle(n);
+  };
+
+  test('collapsed: the menu shows a View transactions link and no rows, and makes no history request', async () => {
     rpcReply = (m) => m === 'getTransactionsByAddress' ? page([rawIn(1)]) : { result: { data: { address: ME, balance: 0 } } };
     const { host, handle } = mount();
+    handle.open();
     await settle();
     expect(methods).not.toContain('getTransactionsByAddress');
-    handle.open();
-    await settle();
+    expect(qa(host, '.nq-cc-recent .nq-cc-tx')).toHaveLength(0);
+    const link = q(host, '.nq-cc-tx-all')!;
+    expect(link.hidden).toBe(false);
+    expect(link.textContent).toBe('View transactions');
+  });
+
+  test('the link opens the list and reads once; a quick reopen reads nothing', async () => {
+    rpcReply = (m) => m === 'getTransactionsByAddress' ? page([rawIn(1)]) : { result: { data: { address: ME, balance: 0 } } };
+    const { host, handle } = mount();
+    await openList(host, handle);
+    expect(handle.el.classList.contains('nq-cc-show-history')).toBe(true);
     expect(methods.filter((m) => m === 'getTransactionsByAddress')).toHaveLength(1);
-    expect(qa(host, '.nq-cc-recent .nq-cc-tx')).toHaveLength(1);
+    expect(qa(host, '.nq-cc-view-history .nq-cc-tx')).toHaveLength(1);
     handle.close();
-    handle.open();
-    await settle();
+    expect(handle.el.classList.contains('nq-cc-show-history')).toBe(false);
+    await openList(host, handle);
     expect(methods.filter((m) => m === 'getTransactionsByAddress')).toHaveLength(1);
   });
 
-  test('loading shows skeleton rows, then the last three', async () => {
+  test('loading shows skeleton rows in the list, then the rows', async () => {
     let release: (v: ShellTx[]) => void = () => {};
     const { host, handle } = mount({
       balance: false,
       history: { fetch: () => new Promise<ShellTx[]>((r) => { release = r; }) },
     });
-    handle.open();
-    await settle(5);
-    expect(qa(host, '.nq-cc-recent .nq-cc-tx-skel')).toHaveLength(3);
-    expect(q(host, '.nq-cc-recent .nq-cc-tx')).toBeNull();
+    await openList(host, handle, 5);
+    expect(qa(host, '.nq-cc-view-history .nq-cc-tx-skel').length).toBeGreaterThan(0);
+    expect(q(host, '.nq-cc-view-history .nq-cc-tx')).toBeNull();
     release([tx(1), tx(2), tx(3), tx(4), tx(5)]);
     await settle();
-    expect(qa(host, '.nq-cc-recent .nq-cc-tx-skel')).toHaveLength(0);
-    expect(qa(host, '.nq-cc-recent .nq-cc-tx')).toHaveLength(3);
-    expect(q(host, '.nq-cc-tx-all')!.hidden).toBe(false);
+    expect(qa(host, '.nq-cc-view-history .nq-cc-tx-skel')).toHaveLength(0);
+    expect(qa(host, '.nq-cc-view-history .nq-cc-tx')).toHaveLength(5);
   });
 
-  test('empty says so, with no All transactions link', async () => {
+  test('empty says so in the list', async () => {
     const { host, handle } = mount({ balance: false, history: { fetch: async () => [] } });
-    handle.open();
-    await settle();
-    expect(q(host, '.nq-cc-recent .nq-cc-tx-note')!.textContent).toBe('No transactions yet');
-    expect(q(host, '.nq-cc-tx-all')!.hidden).toBe(true);
+    await openList(host, handle);
+    expect(q(host, '.nq-cc-view-history .nq-cc-tx-note')!.textContent).toBe('No transactions yet');
   });
 
   test('error is one line with a retry, and the rest of the menu is untouched', async () => {
@@ -280,14 +297,13 @@ describe('transaction history', () => {
       getBalanceLuna: async () => 30_00000,
       history: { fetch: async () => { if (fail) throw new Error('503'); return [tx(1)]; } },
     });
-    handle.open();
-    await settle();
-    expect(q(host, '.nq-cc-recent .nq-cc-tx-note')!.textContent).toContain('Could not load transactions');
+    await openList(host, handle);
+    expect(q(host, '.nq-cc-view-history .nq-cc-tx-note')!.textContent).toContain('Could not load transactions');
     expect(q(host, '.nq-cc-balance-nim')!.textContent).toBe('30.00 NIM');
     fail = false;
     q(host, '.nq-cc-tx-retry')!.click();
     await settle();
-    expect(qa(host, '.nq-cc-recent .nq-cc-tx')).toHaveLength(1);
+    expect(qa(host, '.nq-cc-view-history .nq-cc-tx')).toHaveLength(1);
   });
 
   test('history: false is off, and so are testnet and Nimiq Pay', async () => {
@@ -310,11 +326,10 @@ describe('transaction history', () => {
       balance: false,
       history: { fetch: async (address, opts) => { asked.push([address, opts]); return [tx(1)]; } },
     });
-    handle.open();
-    await settle();
+    await openList(host, handle);
     expect(asked).toEqual([[ME, { max: 20, startAt: null }]]);
     expect(methods).toEqual([]);
-    expect(qa(host, '.nq-cc-recent .nq-cc-tx')).toHaveLength(1);
+    expect(qa(host, '.nq-cc-view-history .nq-cc-tx')).toHaveLength(1);
   });
 
   test('a saved contact is named; a stranger is a shortened address in Fira Mono', async () => {
@@ -323,9 +338,8 @@ describe('transaction history', () => {
       contacts: { list: () => [{ label: 'Mum', address: MUM }] },
       history: { fetch: async () => [tx(1, { counterparty: MUM }), tx(2)] },
     });
-    handle.open();
-    await settle();
-    const labels = qa(host, '.nq-cc-recent .nq-cc-tx-label');
+    await openList(host, handle);
+    const labels = qa(host, '.nq-cc-view-history .nq-cc-tx-label');
     expect(labels[0]!.textContent).toBe('Mum');
     expect(labels[0]!.classList.contains('nq-cc-mono')).toBe(false);
     expect(labels[1]!.textContent).toBe('NQ60 \u2026 BC4L');
@@ -339,12 +353,11 @@ describe('transaction history', () => {
       contacts: { list: () => [{ label: '<b>Mum</b>', address: MUM }] },
       history: { fetch: async () => [tx(1, { counterparty: MUM, message: evil })] },
     });
-    handle.open();
-    await settle();
-    expect(q(host, '.nq-cc-recent img')).toBeNull();
-    expect(q(host, '.nq-cc-recent b')).toBeNull();
+    await openList(host, handle);
+    expect(q(host, '.nq-cc-view-history img')).toBeNull();
+    expect(q(host, '.nq-cc-view-history b')).toBeNull();
     expect(q(host, '.nq-cc-tx-sub')!.textContent).toContain(evil);
-    q(host, '.nq-cc-recent .nq-cc-tx')!.click();
+    q(host, '.nq-cc-view-history .nq-cc-tx')!.click();
     expect(q(host, '.nq-cc-view-txdetail img')).toBeNull();
     expect(qa(host, '.nq-cc-txd-fact dd').pop()!.textContent).toBe(evil);
   });
@@ -354,9 +367,8 @@ describe('transaction history', () => {
       balance: false,
       history: { fetch: async () => [tx(1, { pending: true, timestamp: null }), tx(2, { direction: 'out', counterparty: MUM })] },
     });
-    handle.open();
-    await settle();
-    const rows = qa(host, '.nq-cc-recent .nq-cc-tx');
+    await openList(host, handle);
+    const rows = qa(host, '.nq-cc-view-history .nq-cc-tx');
     expect(rows[0]!.dataset.dir).toBe('in');
     expect(rows[0]!.hasAttribute('data-pending')).toBe(true);
     expect(rows[0]!.querySelector('.nq-cc-tx-sub')!.textContent).toBe('Pending');
@@ -375,9 +387,7 @@ describe('transaction history', () => {
         },
       },
     });
-    handle.open();
-    await settle();
-    q(host, '.nq-cc-tx-all')!.click();
+    await openList(host, handle);
     expect(handle.el.classList.contains('nq-cc-show-history')).toBe(true);
     expect(qa(host, '.nq-cc-view-history .nq-cc-tx')).toHaveLength(20);
     expect(qa(host, '.nq-cc-tx-month').length).toBeGreaterThan(0);
@@ -396,9 +406,8 @@ describe('transaction history', () => {
       balance: false,
       history: { fetch: async () => [tx(1, { direction: 'out', counterparty: MUM, feeLuna: 300, message: 'Rent' })] },
     });
-    handle.open();
-    await settle();
-    q(host, '.nq-cc-recent .nq-cc-tx')!.click();
+    await openList(host, handle);
+    q(host, '.nq-cc-view-history .nq-cc-tx')!.click();
     expect(handle.el.classList.contains('nq-cc-show-txdetail')).toBe(true);
     const cells = qa(host, '.nq-cc-view-txdetail .nq-cc-address span').map((s) => s.textContent);
     expect(cells.join(' ')).toBe(MUM);

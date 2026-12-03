@@ -108,7 +108,7 @@ export default {
   'shell.staked': 'Gestakt',
   'shell.transactions': 'Transaktionen',
   'shell.transaction': 'Transaktion',
-  'shell.allTransactions': 'Alle Transaktionen',
+  'shell.viewTransactions': 'Transaktionen ansehen',
   'shell.noTransactions': 'Noch keine Transaktionen',
   'shell.historyFailed': 'Transaktionen nicht geladen',
   'shell.loadMore': 'Mehr laden',

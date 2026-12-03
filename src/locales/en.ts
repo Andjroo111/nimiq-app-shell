@@ -109,7 +109,7 @@ export default {
   'shell.staked': 'Staked',
   'shell.transactions': 'Transactions',
   'shell.transaction': 'Transaction',
-  'shell.allTransactions': 'All transactions',
+  'shell.viewTransactions': 'View transactions',
   'shell.noTransactions': 'No transactions yet',
   'shell.historyFailed': 'Could not load transactions',
   'shell.loadMore': 'Load more',

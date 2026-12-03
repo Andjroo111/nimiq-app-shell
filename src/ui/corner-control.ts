@@ -1397,7 +1397,8 @@ const SCAN_QR =
 // rejected: solid readings of a hexagon either lose the two arrows entirely or turn
 // the cut ends into ragged notches. The mismatch was always WEIGHT, so weight is the
 // only thing that moves. The asset ships at 1.5, which is its weight as a standalone
-// logo; that still draws too dark here.
+// logo; in August that drew too dark here, and it ran at 1.28 until the
+// 2026-12-03 pick below put it back to 1.5 with solid heads.
 //
 // EACH HALF STOPS 0.9 SHORT OF ITS POINT. Ending exactly at the tips left the
 // two arrowheads nearly touching, and at 24px on a phone they read as one
@@ -1406,17 +1407,23 @@ const SCAN_QR =
 // without shortening the shape enough to stop being the hexagon: 1.4 and 2.0
 // were also drawn, and past about 1 the halves start reading as two chevrons.
 //
-// The arrowhead barbs straddle the travel axis at 32 degrees, 2.1 long. Every
-// coordinate here is stated rather than computed, because this is a static
-// asset: an icon that does trigonometry at runtime is a drawing pretending to
-// be code.
+// SOLID ARROWHEADS (Andrew, 2026-12-03, pick D of four): the open 2.1 barbs
+// at 1.28 vanished at arm's length on a phone; only the arrowheads are solid,
+// the hexagon stays an outline, so the 2026-08-15 rule above still holds. Each
+// head is a filled triangle 3.4 long at 30 degrees either side of the travel
+// axis, its tip 0.9 past the half's end along the same edge, with a 0.6 round
+// stroke to soften the corners. The outline goes to 1.5, the star and bug
+// rows' weight at this size. Every coordinate is stated rather than computed,
+// because this is a static asset: an icon that does trigonometry at runtime is
+// a drawing pretending to be code.
 const SWITCH_ICON =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 17" aria-hidden="true">' +
-  '<g fill="none" stroke="currentColor" stroke-width="1.28" stroke-linecap="round" ' +
+  '<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" ' +
   'stroke-linejoin="round">' +
   '<path d="M16.603 6.779l-2.987-5.306a1.37 1.37 0 00-1.189-.702H5.57c-.489 0-.941.267-1.186.703L1.396 6.779"/>' +
-  '<path d="M1.396 9.752l2.988 5.304a1.36 1.36 0 001.186.703h6.858a1.36 1.36 0 001.186-.703l2.988-5.304"/>' +
-  '<path d="M3.24 5.773L1.396 6.779L1.3 4.681M14.758 10.757L16.602 9.752L16.697 11.85"/></g></svg>';
+  '<path d="M1.396 9.752l2.988 5.304a1.36 1.36 0 001.186.703h6.858a1.36 1.36 0 001.186-.703l2.988-5.304"/></g>' +
+  '<path fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round" ' +
+  'd="M0.954 7.563L3.881 5.832L0.918 4.163ZM17.044 8.968L14.117 10.699L17.080 12.368Z"/></svg>';
 
 /** The gold brand hexagon for the "Open in Nimiq Pay" row. The gradient id is
  *  minted per instance (rule 3: never reuse a gradient id on one page). */

@@ -109,7 +109,7 @@ export default {
   "shell.staked": "An yi staking",
   "shell.transactions": "Ma'amaloli",
   "shell.transaction": "Ma'amala",
-  "shell.allTransactions": "Duk ma'amaloli",
+  "shell.viewTransactions": "Duba ma'amaloli",
   "shell.noTransactions": "Babu ma'amala tukuna",
   "shell.historyFailed": "An kasa loda ma'amaloli",
   "shell.loadMore": "Loda ƙari",
