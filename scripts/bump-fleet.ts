@@ -38,6 +38,7 @@ import { $ } from 'bun';
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { cdnUrl, firstPinRef, pinToCommit, refToVersion } from './cdn-pin';
 import { changelogEntry, commitMessage, noteProblem, prBody, type Bump } from './bump-text';
 import { FLEET, SALE_VENDOR, type App } from './fleet';
 
@@ -116,10 +117,22 @@ function readPin(dir: string, model: App['model']): string {
       ?? pkg.match(/nimiq-app-shell-([\d.]+)\.tgz/)?.[1]?.replace(/^/, 'v')
       ?? '?';
   }
+  // A tag pin or a commit pin (cdn-pin.ts); a commit reads as the release tag on it.
   const hit = Bun.spawnSync(['sh', '-c',
-    `git grep -h -o "cdn\\.jsdelivr\\.net/gh/Andjroo111/nimiq-app-shell@v[0-9.]*" origin/main 2>/dev/null | head -1`,
+    `git grep -h -o -E "cdn\\.jsdelivr\\.net/gh/Andjroo111/nimiq-app-shell@(v[0-9.]+|[0-9a-f]{40})" origin/main 2>/dev/null | head -1`,
   ], { cwd: dir }).stdout.toString().trim();
-  return hit ? `v${hit.split('@v')[1]!}` : '?';
+  const ref = firstPinRef(hit);
+  if (!ref) return '?';
+  return refToVersion(ref, (c) =>
+    Bun.spawnSync(['git', 'tag', '--points-at', c], { cwd: ROOT }).stdout.toString().split('\n').filter(Boolean),
+  ) ?? `?${ref.slice(0, 7)}`;
+}
+
+/** True when a CDN app's pin on origin/main is a release tag, not a commit. */
+function cdnPinIsTag(dir: string): boolean {
+  return Bun.spawnSync(['sh', '-c',
+    `git grep -q -E "cdn\\.jsdelivr\\.net/gh/Andjroo111/nimiq-app-shell@v[0-9]" origin/main`,
+  ], { cwd: dir }).exitCode === 0;
 }
 
 // ---- vendored tarball --------------------------------------------------------
@@ -202,10 +215,13 @@ if (!tagged.out) {
   console.error(`✗ ${version} is not a tag in this repo. Tag and push the release first.`);
   process.exit(1);
 }
-const cdn = `https://cdn.jsdelivr.net/gh/Andjroo111/nimiq-app-shell@${version}/dist/app-shell.js`;
+// CDN apps pin the tag's COMMIT, never the tag (cdn-pin.ts), so the commit is
+// what jsDelivr has to serve.
+const tagCommit = (await sh(ROOT, `git rev-list -n 1 ${version}`)).out.trim();
+const cdn = cdnUrl(tagCommit);
 const head = await fetch(cdn, { method: 'HEAD' }).catch(() => null);
 if (!head?.ok) {
-  console.error(`✗ jsDelivr does not serve ${version} yet (${cdn}).`);
+  console.error(`✗ jsDelivr does not serve ${version} at ${tagCommit} yet (${cdn}).`);
   console.error('  Push the tag and wait for the CDN, or the CDN apps will point at nothing.');
   process.exit(1);
 }
@@ -236,7 +252,10 @@ for (const app of apps) {
   // describe a plan against a main that moved hours ago.
   await sh(app.dir, 'git fetch -q origin');
   const from = readPin(app.dir, app.model);
-  if (from === version) {
+  // A CDN app on the right release but still pinned by TAG is not done: the bump
+  // moves it to the commit (cdn-pin.ts).
+  const tagPinned = app.model === 'cdn' && cdnPinIsTag(app.dir);
+  if (from === version && !tagPinned) {
     results.push({ repo: app.repo, status: 'skip', from, detail: 'already on target' });
     console.log(`${label}· already on ${version}`);
     continue;
@@ -284,15 +303,15 @@ for (const app of apps) {
       // Search the WHOLE repo minus the noise. An app can keep its pages outside
       // public/ (nimiq.ninja did, under app/), and a `public src` grep reported "no change" while doing nothing.
       const files = await sh(work,
-        `grep -rl "cdn.jsdelivr.net/gh/Andjroo111/nimiq-app-shell@v" . ` +
+        `grep -rlE "cdn\\.jsdelivr\\.net/gh/Andjroo111/nimiq-app-shell@(v[0-9]|[0-9a-f]{40})" . ` +
         `--exclude-dir=node_modules --exclude-dir=.git --exclude-dir=dist --exclude-dir=vendor || true`);
       const list = files.out.split('\n').map((s) => s.trim()).filter(Boolean);
       if (!list.length) throw new Error('no jsDelivr URL found anywhere in the repo');
       for (const f of list) {
         const p = join(work, f);
-        writeFileSync(p, readFileSync(p, 'utf8').replace(/(nimiq-app-shell)@v[\d.]+/g, `$1@${version}`));
+        writeFileSync(p, pinToCommit(readFileSync(p, 'utf8'), tagCommit));
       }
-      console.log(`${label}${from} → ${version}  (${list.length} file${list.length > 1 ? 's' : ''})`);
+      console.log(`${label}${from} → ${version} @${tagCommit.slice(0, 7)}  (${list.length} file${list.length > 1 ? 's' : ''})`);
     } else if (app.model === 'dep') {
       const p = join(work, 'package.json');
       const vendored = readFileSync(p, 'utf8').match(/file:\.\/vendor\/nimiq-app-shell-([\d.]+)\.tgz/);
