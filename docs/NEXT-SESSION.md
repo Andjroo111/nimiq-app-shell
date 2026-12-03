@@ -49,6 +49,7 @@ page for a while.
 
 | Release | What |
 | --- | --- |
+| v0.37.0 | Fee rule in `src/fees/` (rule, member read, yield) + `mountFeeTable`. Member level endpoint is Cool's `/api/level/:address` (shape agreed with cool - nimiq 12-03), failure = level 0. Words confirmed by fees - nimiq. |
 | v0.36.1 | Menu shows a "View transactions" link, no rows; history reads only while the list is open (`shown` in history-view.ts). Switch icon: filled arrowheads, 1.5 outline (pick D). |
 | v0.36.0 | MIS-TAG, never pin it: points at the v0.35.3 commit (a release raced it; the merge was refused and the tag step ran on an empty sha). Tags cannot be deleted here. Tag only after confirming the merge commit sha is non-empty. |
 | v0.35.3 | Hub sign declined in the rate sheet now names the fix: log in to the Nimiq Wallet in THIS browser (Brave on iOS held no Hub wallet while Safari did, 12-03). New key `shell.rateErrSignHub`, all 13 locales. |

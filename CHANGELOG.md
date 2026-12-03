@@ -3,6 +3,17 @@
 Started at v0.35.0. Earlier releases are in the git log (`release:` commits) and in
 docs/NEXT-SESSION.md.
 
+## v0.37.0
+
+| Change | What it does for an app |
+|---|---|
+| The fleet fee rule (Andrew yes, 2026-12-03) | `FEE_TABLE`, `feeBps`, `feeLuna` (rounds down for the payer), `levelForStake` (1M / 10M NIM), `fmtFeeBps`, `FEE_WORDS`, `FEE_NOTICE_DAYS`. One copy of the rule for every site. |
+| Shared fee words, 13 locales | Fee (ours), Maker's markup, The house is the maker, Network fee, Total, of the amount / of winnings / of what you receive, "NIM transfers here carry no network fee.", "Fees only go up after 30 days notice." |
+| `mountFeeTable` | The four-row fee table, the reader's level column marked, the notice line under it. `FEE_TABLE_CSS` for strict-CSP hosts. |
+| `createMemberLevelReader` | The member level from Cool's `GET /api/level/:address`, cached 5 min. Every failure reads as level 0, the full fee. Default base `https://nimiq-cool.fly.dev` while the apex sits behind Cloudflare Access. Returns level 0 until Cool ships the route. |
+| `readNetworkYieldBps` | The one staking yield figure, Cool's measured `apyBps`; null renders nothing. |
+| Transaction detail | The chain cost is labelled "Network fee", no longer "Fee". |
+
 ## v0.36.1
 
 | Change | What it does for an app |
