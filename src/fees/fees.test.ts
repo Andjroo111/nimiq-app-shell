@@ -14,7 +14,7 @@ const json = (body: unknown, ok = true) => ({ ok, status: ok ? 200 : 500, json: 
 describe('the rule', () => {
   test('the four rows match RULE.md, in its order', () => {
     expect(FEE_TABLE.map((r) => [r.kind, ...r.bps])).toEqual([
-      ['pay', 0, 0, 0], ['swap', 30, 20, 10], ['win', 75, 75, 75], ['earn', 300, 200, 100],
+      ['pay', 0, 0, 0], ['swap', 30, 20, 10], ['win', 75, 75, 75], ['pool', 500, 500, 500], ['earn', 300, 200, 100],
     ]);
   });
   test('levels at 1M and 10M NIM', () => {
@@ -102,6 +102,7 @@ describe('fee table', () => {
       ['Paying or sending NIM', '0', '0', '0'],
       ['Swapping', '0.30%of the amount', '0.20%', '0.10%'],
       ['Winning a bet or match', '0.75%of winnings', 'same', 'same'],
+      ['Staking in the Cool pool', '5%of rewards', '5%', '5%'],
       ['Earning or selling', '3%of what you receive', '2%', '1%'],
     ]);
     const mine = [...host.querySelectorAll('[data-mine]')].map((c) => c.textContent);

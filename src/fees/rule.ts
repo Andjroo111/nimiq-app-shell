@@ -6,7 +6,13 @@
 //   paying or sending NIM           0                       0        0
 //   swapping                        0.30% of the amount     0.20%    0.10%
 //   winning a bet or match          0.75% of winnings       same     same
+//   staking in the Cool pool        5% of rewards           5%       5%
 //   earning or selling              3% of what you receive  2%       1%
+//
+// The pool row is flat for everyone (Andrew, 2026-12-03: "Let's do 5%", after
+// most big Nimiq pools were found to charge 5%). The stake buys discounts on
+// the OTHER apps, not on the pool fee; the table prints its 5% in every column
+// rather than "same" so that reads plainly.
 //
 // The level is the member's stake on nimiq.cool: the LOWEST stake over the last
 // 7 days, read from ONE endpoint Cool serves (member.ts). No site keeps its own
@@ -16,7 +22,7 @@
 export type MemberLevel = 0 | 1 | 2;
 
 /** What the fee is charged on. */
-export type FeeKind = 'pay' | 'swap' | 'win' | 'earn';
+export type FeeKind = 'pay' | 'swap' | 'win' | 'pool' | 'earn';
 
 /** 1 NIM = 100,000 luna. */
 const NIM = 100_000;
@@ -38,6 +44,8 @@ export interface FeeRow {
   baseKey: string | null;
   /** Basis points at level 0, 1, 2. */
   bps: readonly [number, number, number];
+  /** Print the rate in every column instead of "same" (a flat fee). */
+  flat?: boolean;
 }
 
 /** The four rows, in the rule's order. */
@@ -45,6 +53,7 @@ export const FEE_TABLE: readonly FeeRow[] = [
   { kind: 'pay', labelKey: 'shell.feeRowPay', baseKey: null, bps: [0, 0, 0] },
   { kind: 'swap', labelKey: 'shell.feeRowSwap', baseKey: 'shell.feeBaseAmount', bps: [30, 20, 10] },
   { kind: 'win', labelKey: 'shell.feeRowWin', baseKey: 'shell.feeBaseWinnings', bps: [75, 75, 75] },
+  { kind: 'pool', labelKey: 'shell.feeRowPool', baseKey: 'shell.feeBaseRewards', bps: [500, 500, 500], flat: true },
   { kind: 'earn', labelKey: 'shell.feeRowEarn', baseKey: 'shell.feeBaseReceive', bps: [300, 200, 100] },
 ];
 
@@ -59,6 +68,7 @@ export const FEE_WORDS = {
   baseAmount: 'shell.feeBaseAmount',
   baseWinnings: 'shell.feeBaseWinnings',
   baseReceive: 'shell.feeBaseReceive',
+  baseRewards: 'shell.feeBaseRewards',
   nimNoNetworkFee: 'shell.nimNoNetworkFee',
   notice: 'shell.feeNotice',
 } as const;
