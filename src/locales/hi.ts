@@ -90,6 +90,7 @@ export default {
   "shell.rateErrStars": "पहले एक स्टार चुनें।",
   "shell.rateErrIdea": "पहले अपना सुझाव लिखें, कम से कम 3 अक्षर।",
   "shell.rateErrSign": "वॉलेट ने हस्ताक्षर नहीं किया, इसलिए कुछ नहीं भेजा गया।",
+  "shell.rateErrSignHub": "वॉलेट ने हस्ताक्षर नहीं किया, इसलिए कुछ नहीं भेजा गया। इस ब्राउज़र में wallet.nimiq.com पर अपने Nimiq Wallet में लॉग इन करें, फिर दोबारा कोशिश करें।",
   "shell.rateErrLimited": "अभी बहुत सारी पोस्ट हो गईं। एक मिनट रुकें।",
   "shell.rateErrUnknownApp": "फीडबैक बोर्ड अभी इस ऐप को नहीं जानता।",
   "shell.rateThanks": "धन्यवाद! पोस्ट हो गया।",

@@ -3,6 +3,12 @@
 Started at v0.35.0. Earlier releases are in the git log (`release:` commits) and in
 docs/NEXT-SESSION.md.
 
+## v0.35.3
+
+| Change | What it does for an app |
+|---|---|
+| Rate this app says where to log in | When the Hub knows no wallet in this browser it shows an empty account list, and closing it used to end on "The wallet did not sign". In Hub mode the sheet now adds: log in to your Nimiq Wallet in this browser at wallet.nimiq.com, then try again. Browsers keep the Hub login apart (Brave and Safari on one iPhone, 12-03). Nimiq Pay keeps the plain message. |
+
 ## v0.35.2
 
 | Change | What it does for an app |

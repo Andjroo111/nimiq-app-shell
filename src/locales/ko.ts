@@ -90,6 +90,7 @@ export default {
   "shell.rateErrStars": "먼저 별을 누르세요.",
   "shell.rateErrIdea": "먼저 아이디어를 적어 주세요. 최소 3자.",
   "shell.rateErrSign": "지갑이 서명하지 않아 아무것도 보내지 않았습니다.",
+  "shell.rateErrSignHub": "지갑이 서명하지 않아 아무것도 보내지 않았습니다. 이 브라우저에서 wallet.nimiq.com 의 Nimiq Wallet 에 로그인한 뒤 다시 시도하세요.",
   "shell.rateErrLimited": "지금 게시물이 너무 많습니다. 잠시 기다려 주세요.",
   "shell.rateErrUnknownApp": "피드백 보드가 아직 이 앱을 모릅니다.",
   "shell.rateThanks": "감사합니다! 게시됨.",

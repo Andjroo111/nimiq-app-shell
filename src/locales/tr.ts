@@ -93,6 +93,7 @@ export default {
   "shell.rateErrStars": "Önce bir yıldıza dokun.",
   "shell.rateErrIdea": "Önce fikrini yaz, en az 3 karakter.",
   "shell.rateErrSign": "Cüzdan imzalamadı, bu yüzden hiçbir şey gönderilmedi.",
+  "shell.rateErrSignHub": "Cüzdan imzalamadı, bu yüzden hiçbir şey gönderilmedi. Bu tarayıcıda wallet.nimiq.com adresinden Nimiq Wallet hesabına giriş yap, sonra tekrar dene.",
   "shell.rateErrLimited": "Şu an çok fazla gönderi var. Bir dakika bekle.",
   "shell.rateErrUnknownApp": "Geri bildirim panosu bu uygulamayı henüz tanımıyor.",
   "shell.rateThanks": "Teşekkürler! Paylaşıldı.",
