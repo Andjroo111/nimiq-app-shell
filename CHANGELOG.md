@@ -3,6 +3,13 @@
 Started at v0.35.0. Earlier releases are in the git log (`release:` commits) and in
 docs/NEXT-SESSION.md.
 
+## v0.36.0
+
+| Change | What it does for an app |
+|---|---|
+| Transactions are collapsed in the menu | The main view shows one "View transactions" link and no rows (Andrew, 2026-12-03). The list and its history read open on tap; opening the menu makes no history request. New locale key `shell.viewTransactions` in all 13 locales replaces `shell.allTransactions`. |
+| Switch account icon | Solid arrowheads and a 1.5 outline, so the two arrows read at arm's length on a phone. |
+
 ## v0.35.2
 
 | Change | What it does for an app |
