@@ -3,6 +3,18 @@
 Started at v0.35.0. Earlier releases are in the git log (`release:` commits) and in
 docs/NEXT-SESSION.md.
 
+## v0.36.1
+
+| Change | What it does for an app |
+|---|---|
+| Transactions are collapsed in the menu | The main view shows one "View transactions" link and no rows (Andrew, 2026-12-03). The list and its history read open on tap; opening the menu makes no history request. New locale key `shell.viewTransactions` in all 13 locales replaces `shell.allTransactions`. |
+| Switch account icon | Solid arrowheads and a 1.5 outline, so the two arrows read at arm's length on a phone. |
+| Includes v0.35.3 | The rate sheet's Hub log-in hint. |
+
+## v0.36.0 (do not use)
+
+A mis-tag: it points at the v0.35.3 commit, whose dist has none of the above, and the repo's tag rules keep it from being deleted. Pin v0.36.1.
+
 ## v0.35.3
 
 | Change | What it does for an app |
