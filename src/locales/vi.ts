@@ -109,7 +109,7 @@ export default {
   "shell.staked": "Đã stake",
   "shell.transactions": "Giao dịch",
   "shell.transaction": "Chi tiết giao dịch",
-  "shell.allTransactions": "Tất cả giao dịch",
+  "shell.viewTransactions": "Xem giao dịch",
   "shell.noTransactions": "Chưa có giao dịch nào",
   "shell.historyFailed": "Không thể tải giao dịch",
   "shell.loadMore": "Tải thêm",

@@ -109,7 +109,7 @@ export default {
   "shell.staked": "स्टेक किया",
   "shell.transactions": "लेनदेन",
   "shell.transaction": "लेनदेन विवरण",
-  "shell.allTransactions": "सभी लेनदेन",
+  "shell.viewTransactions": "लेनदेन देखें",
   "shell.noTransactions": "अभी तक कोई लेनदेन नहीं",
   "shell.historyFailed": "लेनदेन लोड नहीं हो सके",
   "shell.loadMore": "और लोड करें",

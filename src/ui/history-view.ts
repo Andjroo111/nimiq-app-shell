@@ -1,5 +1,11 @@
-// Transaction history in the mini wallet: the recent rows on the main view, the
-// full month-grouped list as a sub-view, and one transaction's detail.
+// Transaction history in the mini wallet: one "View transactions" link on the
+// main view, the full month-grouped list as a sub-view, and one transaction's
+// detail.
+//
+// COLLAPSED BY DEFAULT (Andrew, 2026-12-03): the main view shows no rows, only
+// the link. Rows on the card are something you may not want on screen, and the
+// link costs nothing until it is tapped: the read happens when the list opens,
+// never when the menu does.
 //
 // Reference: the wallet's address overview (nimiq-branding-cli
 // references/screenshots/wallet-app/logged-in/nim-address-overview-mobile.png).
@@ -17,10 +23,9 @@ import { fmtNim, fmtFiat, lunaToNim } from '../format/nim';
 import { explorerUrl } from '../format/network';
 import { groupTxsByMonth, type HistoryFetchOptions, type ShellTx } from '../history/chain';
 
-/** Rows on the main view. */
+/** The smallest page a host may ask for. */
 export const RECENT_TX_COUNT = 3;
-/** Rows per request. One request fills the recent list AND the first screen of
- *  the full view, so opening "All transactions" costs nothing extra. */
+/** Rows per request: the first screen of the full view. */
 export const HISTORY_PAGE_SIZE = 20;
 /** Same cadence as the balance: a menu reopened inside this window reuses the
  *  rows it has. */
@@ -41,7 +46,7 @@ export interface HistoryViewOptions {
   root: HTMLElement;
   /** The card the two sub-views are appended to. */
   menu: HTMLElement;
-  /** Where the recent block goes on the main view. */
+  /** Where the "View transactions" link goes on the main view. */
   slot: HTMLElement;
   i18n: I18n;
   fetch: (address: string, opts: HistoryFetchOptions) => Promise<ShellTx[]>;
@@ -62,7 +67,8 @@ export interface HistoryViewOptions {
 }
 
 export interface HistoryViewHandle {
-  /** Read on menu open. Within HISTORY_FRESH_MS of the last read this repaints
+  /** Called on menu open. Reads only while the list is open (the main view
+   *  shows no rows); within HISTORY_FRESH_MS of the last read this repaints
    *  from the cache and makes no request, unless forced. */
   refresh(force?: boolean): Promise<void>;
   /** Forget every row (account switch). */
@@ -252,23 +258,28 @@ export function mountHistoryView(o: HistoryViewOptions): HistoryViewHandle {
   let contacts: readonly HistoryContact[] = [];
   let fiat: { rate: number; ticker: string } | null = null;
   let detailTx: ShellTx | null = null;
+  /** The list (or a row's detail) is on screen: the only time a read runs. */
+  let shown = false;
 
-  // ---- main view: the recent block ----------------------------------------
+  // ---- main view: one link, no rows -----------------------------------------
   const recent = el('div', 'nq-cc-recent', o.slot);
-  recent.hidden = true;
-  const recentList = el('div', 'nq-cc-tx-list', recent);
   const allBtn = el('button', 'nq-cc-tx-all', recent);
   allBtn.type = 'button';
   const allLabel = el('span', undefined, allBtn);
   allBtn.insertAdjacentHTML('beforeend', CHEVRON);
   allBtn.addEventListener('click', () => {
+    shown = true;
     o.root.classList.add('nq-cc-show-history');
     renderFull();
+    void refresh();
   });
 
   // ---- the full list ------------------------------------------------------
   const viewHistory = el('div', 'nq-cc-view-history', o.menu);
-  o.header(viewHistory, 'shell.transactions', () => o.root.classList.remove('nq-cc-show-history'));
+  o.header(viewHistory, 'shell.transactions', () => {
+    shown = false;
+    o.root.classList.remove('nq-cc-show-history');
+  });
   const scroll = el('div', 'nq-cc-tx-scroll', viewHistory);
 
   // ---- one transaction ----------------------------------------------------
@@ -363,14 +374,7 @@ export function mountHistoryView(o: HistoryViewOptions): HistoryViewHandle {
 
   // ---- renders ------------------------------------------------------------
   function renderRecent(): void {
-    recentList.textContent = '';
-    recent.hidden = state === 'idle';
-    allLabel.textContent = i18n.t('shell.allTransactions');
-    allBtn.hidden = !(state === 'ready' && txs.length > 0);
-    if (state === 'loading') skeleton(recentList, RECENT_TX_COUNT);
-    else if (state === 'error') note(recentList, 'shell.historyFailed', () => void refresh(true));
-    else if (state === 'ready' && txs.length === 0) note(recentList, 'shell.noTransactions');
-    else if (state === 'ready') for (const tx of txs.slice(0, RECENT_TX_COUNT)) buildRow(tx, recentList);
+    allLabel.textContent = i18n.t('shell.viewTransactions');
   }
 
   function renderFull(): void {
@@ -478,6 +482,7 @@ export function mountHistoryView(o: HistoryViewOptions): HistoryViewHandle {
   function refresh(force = false): Promise<void> {
     const address = o.address();
     if (!address) return Promise.resolve();
+    if (!shown) { renderAll(); return Promise.resolve(); }
     if (forAddress !== null && compact(address) !== compact(forAddress)) clear();
     forAddress = address;
     if (!force && state === 'ready' && now() - fetchedAt < HISTORY_FRESH_MS) {
@@ -543,13 +548,12 @@ export function mountHistoryView(o: HistoryViewOptions): HistoryViewHandle {
     forAddress = null;
     detailTx = null;
     close();
-    recentList.textContent = '';
     scroll.textContent = '';
     txd.textContent = '';
-    recent.hidden = true;
   }
 
   function close(): void {
+    shown = false;
     o.root.classList.remove('nq-cc-show-history');
     o.root.classList.remove('nq-cc-show-txdetail');
   }

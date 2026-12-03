@@ -109,7 +109,7 @@ export default {
   "shell.staked": "Di-stake",
   "shell.transactions": "Transaksi",
   "shell.transaction": "Detail transaksi",
-  "shell.allTransactions": "Semua transaksi",
+  "shell.viewTransactions": "Lihat transaksi",
   "shell.noTransactions": "Belum ada transaksi",
   "shell.historyFailed": "Tidak dapat memuat transaksi",
   "shell.loadMore": "Muat lebih banyak",

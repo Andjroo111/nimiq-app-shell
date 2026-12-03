@@ -112,7 +112,7 @@ export default {
   "shell.staked": "Stake edilen",
   "shell.transactions": "İşlemler",
   "shell.transaction": "İşlem",
-  "shell.allTransactions": "Tüm işlemler",
+  "shell.viewTransactions": "İşlemleri görüntüle",
   "shell.noTransactions": "Henüz işlem yok",
   "shell.historyFailed": "İşlemler yüklenemedi",
   "shell.loadMore": "Daha fazla yükle",

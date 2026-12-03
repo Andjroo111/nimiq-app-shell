@@ -109,7 +109,7 @@ export default {
   "shell.staked": "스테이킹됨",
   "shell.transactions": "거래 내역",
   "shell.transaction": "거래",
-  "shell.allTransactions": "전체 거래",
+  "shell.viewTransactions": "거래 내역 보기",
   "shell.noTransactions": "아직 거래가 없습니다",
   "shell.historyFailed": "거래를 불러올 수 없습니다",
   "shell.loadMore": "더 보기",

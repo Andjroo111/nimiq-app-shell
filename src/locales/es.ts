@@ -108,7 +108,7 @@ export default {
   'shell.staked': 'En staking',
   'shell.transactions': 'Transacciones',
   'shell.transaction': 'Transacción',
-  'shell.allTransactions': 'Todas las transacciones',
+  'shell.viewTransactions': 'Ver transacciones',
   'shell.noTransactions': 'Aún no hay transacciones',
   'shell.historyFailed': 'No se cargaron las transacciones',
   'shell.loadMore': 'Cargar más',

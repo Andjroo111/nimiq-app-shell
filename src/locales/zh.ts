@@ -112,7 +112,7 @@ export default {
   "shell.staked": "已质押",
   "shell.transactions": "交易记录",
   "shell.transaction": "交易",
-  "shell.allTransactions": "全部交易",
+  "shell.viewTransactions": "查看交易",
   "shell.noTransactions": "暂无交易",
   "shell.historyFailed": "无法加载交易",
   "shell.loadMore": "加载更多",
