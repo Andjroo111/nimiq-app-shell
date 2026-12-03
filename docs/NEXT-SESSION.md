@@ -49,6 +49,8 @@ page for a while.
 
 | Release | What |
 | --- | --- |
+| v0.36.1 | Menu shows a "View transactions" link, no rows; history reads only while the list is open (`shown` in history-view.ts). Switch icon: filled arrowheads, 1.5 outline (pick D). |
+| v0.36.0 | MIS-TAG, never pin it: points at the v0.35.3 commit (a release raced it; the merge was refused and the tag step ran on an empty sha). Tags cannot be deleted here. Tag only after confirming the merge commit sha is non-empty. |
 | v0.35.3 | Hub sign declined in the rate sheet now names the fix: log in to the Nimiq Wallet in THIS browser (Brave on iOS held no Hub wallet while Safari did, 12-03). New key `shell.rateErrSignHub`, all 13 locales. |
 | v0.35.2 | The sheets (rate, bug, toast) are portals outside `.nq-cc`, so a host's dark-mode ink leaked in: pale lavender on white on nimiq.cool. `SHEET_INK` (report-bug.ts) pins their tokens and `color-scheme: light` on each scrim; `theme` still wins, being inline. `sheet-dark-host.test.ts` renders under prefers-color-scheme: dark with light host ink and measures 4.5:1. |
 | v0.35.1 | Security: the rating sheet now signs only nimiq.build's own sign-in text for this app; any other challenge is refused. `/api/session` gets the wallet's `prefix`. Also: v0.35.0 failed nimiq.tips' typecheck: `[...querySelectorAll()]` needs `DOM.Iterable`, which tips' tsconfig lacks. `Array.from` now, plus `src/contracts/no-dom-iterable.test.ts`, which compiles `src/` with lib `["ES2022", "DOM"]` inside `bun test`. Consumers compile our source under THEIR tsconfig. |
