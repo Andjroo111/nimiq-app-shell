@@ -30,7 +30,7 @@
 import type { I18n } from '../i18n';
 import type { Wallet } from '../wallet';
 import { compactNimAddress } from '../format/address';
-import { defaultReportBugRepo, ensureSheetStyles, escapeHtml, sheetToast } from './report-bug';
+import { defaultReportBugRepo, ensureSheetStyles, escapeHtml, sheetToast, SHEET_INK } from './report-bug';
 import { applyTheme, type ShellTheme } from './theme';
 import { injectStyle, type StyleInjection } from './style-inject';
 
@@ -424,7 +424,8 @@ const RATE_STYLE_ID = 'nimiq-shell-rate-app-style';
 /** The rate sheet's CSS. Part of MINI_WALLET_CSS for hosts that ship it. A
  *  bottom sheet at phone width (the mock), a centred card from 600px. */
 export const RATE_SHEET_CSS = `
-.nq-rate-scrim { position:fixed; inset:0; z-index:10000; display:flex; align-items:flex-end;
+.nq-rate-scrim { ${SHEET_INK}
+  position:fixed; inset:0; z-index:10000; display:flex; align-items:flex-end;
   justify-content:center;
   background:color-mix(in srgb, var(--nq-cc-scrim, var(--nimiq-blue, #1f2348)) 50%, transparent);
   font-family:var(--nq-cc-font, 'Mulish','Muli',system-ui,sans-serif); }
