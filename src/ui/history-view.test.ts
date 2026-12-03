@@ -412,7 +412,7 @@ describe('transaction history', () => {
     const cells = qa(host, '.nq-cc-view-txdetail .nq-cc-address span').map((s) => s.textContent);
     expect(cells.join(' ')).toBe(MUM);
     const facts = qa(host, '.nq-cc-txd-fact dt').map((d) => d.textContent);
-    expect(facts).toEqual(['Date', 'Fee', 'Message']);
+    expect(facts).toEqual(['Date', 'Network fee', 'Message']);
     const a = q(host, '.nq-cc-tx-explorer') as HTMLAnchorElement;
     expect(a.href).toBe(`https://nimiq.watch/#${HASH(1)}`);
     expect(a.rel).toContain('noopener');

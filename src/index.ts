@@ -371,3 +371,29 @@ export {
   type NameResolverOptions,
   type NnsResolverEndpoint,
 } from './names';
+
+// ---- the fleet fee rule (Andrew yes 2026-12-03): words, table, member level, yield ----
+export {
+  FEE_TABLE,
+  FEE_WORDS,
+  FEE_NOTICE_DAYS,
+  MEMBER_LEVEL_LUNA,
+  MEMBER_WINDOW_DAYS,
+  feeBps,
+  feeLuna,
+  fmtFeeBps,
+  levelForStake,
+  type FeeKind,
+  type FeeRow,
+  type MemberLevel,
+} from './fees/rule';
+export {
+  COOL_API_BASE,
+  createMemberLevelReader,
+  parseMemberStanding,
+  type MemberLevelReader,
+  type MemberLevelReaderOptions,
+  type MemberStanding,
+} from './fees/member';
+export { readNetworkYieldBps } from './fees/yield';
+export { mountFeeTable, FEE_TABLE_CSS, type FeeTableHandle, type FeeTableOptions } from './ui/fee-table';

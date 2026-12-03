@@ -1,0 +1,113 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { Window } from 'happy-dom';
+import { FEE_TABLE, feeBps, feeLuna, fmtFeeBps, levelForStake, MEMBER_LEVEL_LUNA } from './rule';
+import { createMemberLevelReader, parseMemberStanding } from './member';
+import { readNetworkYieldBps } from './yield';
+import { mountFeeTable } from '../ui/fee-table';
+import { createI18n } from '../i18n';
+import { mergeLocales, shellLocales } from '../locales';
+
+const ME = 'NQ53 VN1C MLA8 YNXD 7HR1 CDYK DHHF GN7Q 714B';
+const NIM = 100_000;
+const json = (body: unknown, ok = true) => ({ ok, status: ok ? 200 : 500, json: async () => body }) as Response;
+
+describe('the rule', () => {
+  test('the four rows match RULE.md, in its order', () => {
+    expect(FEE_TABLE.map((r) => [r.kind, ...r.bps])).toEqual([
+      ['pay', 0, 0, 0], ['swap', 30, 20, 10], ['win', 75, 75, 75], ['earn', 300, 200, 100],
+    ]);
+  });
+  test('levels at 1M and 10M NIM', () => {
+    expect(MEMBER_LEVEL_LUNA).toEqual([1_000_000 * NIM, 10_000_000 * NIM]);
+    expect(levelForStake(999_999 * NIM)).toBe(0);
+    expect(levelForStake(1_000_000 * NIM)).toBe(1);
+    expect(levelForStake(10_000_000 * NIM)).toBe(2);
+    expect(levelForStake(Number.NaN)).toBe(0);
+  });
+  test('fee rounds down in the payer\'s favour and is never negative', () => {
+    expect(feeBps('earn', 1)).toBe(200);
+    expect(feeLuna('swap', 333, 0)).toBe(0);
+    expect(feeLuna('earn', 100 * NIM, 0)).toBe(3 * NIM);
+    expect(feeLuna('pay', 100 * NIM, 0)).toBe(0);
+    expect(feeLuna('win', -5, 0)).toBe(0);
+  });
+  test('percents: whole bare, the rest to two places', () => {
+    expect(fmtFeeBps(300, 'en')).toBe('3%');
+    expect(fmtFeeBps(30, 'en')).toBe('0.30%');
+    expect(fmtFeeBps(75, 'en')).toBe('0.75%');
+  });
+});
+
+describe('member level read', () => {
+  const ok = { ok: true, address: ME, level: 1, minStakeLuna: 2_000_000 * NIM, windowDays: 7, thresholdsLuna: [1e11, 1e12], asOf: 1 };
+
+  test('reads Cool once per address within the TTL, at /api/level/:address', async () => {
+    const urls: string[] = [];
+    const r = createMemberLevelReader({ base: 'https://cool.test/', fetchImpl: (async (u: string) => { urls.push(u); return json(ok); }) as unknown as typeof fetch });
+    expect((await r.read(ME)).level).toBe(1);
+    expect((await r.read(ME.replace(/ /g, ''))).level).toBe(1);
+    expect(urls).toEqual(['https://cool.test/api/level/NQ53VN1CMLA8YNXD7HR1CDYKDHHFGN7Q714B']);
+  });
+
+  test('every failure is level 0, never a guess upward', async () => {
+    const cases: Array<() => Promise<Response>> = [
+      async () => { throw new Error('down'); },
+      async () => json(ok, false),
+      async () => json({ ok: false, error: 'invalid address' }),
+      async () => json({ ...ok, level: 3 }),
+      async () => json({ ...ok, minStakeLuna: 'lots' }),
+      async () => json(null),
+    ];
+    for (const f of cases) {
+      const r = createMemberLevelReader({ fetchImpl: f as unknown as typeof fetch });
+      expect((await r.read(ME)).level).toBe(0);
+    }
+    const none = createMemberLevelReader({ fetchImpl: (async () => json(ok)) as unknown as typeof fetch });
+    expect((await none.read('not an address')).level).toBe(0);
+  });
+
+  test('a level the stake does not support is lowered to what the stake earns', () => {
+    expect(parseMemberStanding({ ...ok, level: 2, minStakeLuna: 5 * NIM })!.level).toBe(0);
+  });
+});
+
+describe('yield', () => {
+  test('apyBps from Cool, null when unmeasured or off-shape', async () => {
+    const at = (body: unknown) => readNetworkYieldBps({ fetchImpl: (async () => json(body)) as unknown as typeof fetch });
+    expect(await at({ apyBps: 843 })).toBe(843);
+    expect(await at({ apyBps: null })).toBeNull();
+    expect(await at({ apyBps: 1_700_000 })).toBeNull();
+    expect(await readNetworkYieldBps({ fetchImpl: (async () => { throw new Error('x'); }) as unknown as typeof fetch })).toBeNull();
+  });
+});
+
+describe('fee table', () => {
+  let saved: Record<string, unknown> = {};
+  const KEYS = ['window', 'document', 'HTMLElement'] as const;
+  beforeEach(() => {
+    const w = new Window();
+    for (const k of KEYS) { saved[k] = (globalThis as Record<string, unknown>)[k]; (globalThis as Record<string, unknown>)[k] = (w as unknown as Record<string, unknown>)[k]; }
+  });
+  afterEach(() => { for (const k of KEYS) (globalThis as Record<string, unknown>)[k] = saved[k]; saved = {}; });
+
+  test('renders the four rows with their bases, and marks the member column', () => {
+    const i18n = createI18n({ locales: mergeLocales(shellLocales), fallback: 'en', storageKey: 'x' });
+    i18n.setLanguage('en');
+    const host = document.createElement('div');
+    const h = mountFeeTable(host, { i18n, level: 1, injectStyles: false });
+    const rows = [...host.querySelectorAll('tbody tr')].map((tr) => [...tr.children].map((c) => c.textContent));
+    expect(rows).toEqual([
+      ['Paying or sending NIM', '0', '0', '0'],
+      ['Swapping', '0.30%of the amount', '0.20%', '0.10%'],
+      ['Winning a bet or match', '0.75%of winnings', 'same', 'same'],
+      ['Earning or selling', '3%of what you receive', '2%', '1%'],
+    ]);
+    const mine = [...host.querySelectorAll('[data-mine]')].map((c) => c.textContent);
+    expect(mine[0]).toBe('Staking 1M NIM on Cool');
+    expect(host.querySelector('.nq-fees-notice')!.textContent).toBe('Fees only go up after 30 days notice.');
+    h.setLevel(undefined);
+    expect(host.querySelectorAll('[data-mine]').length).toBe(0);
+    h.destroy();
+    expect(host.children.length).toBe(0);
+  });
+});

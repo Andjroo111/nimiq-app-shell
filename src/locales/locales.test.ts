@@ -73,6 +73,11 @@ describe('locale values are actually translated', () => {
     'tl:shell.profile',
     'tl:shell.account',
     'tl:shell.network',
+    // "Total" is the word in these four, and the fee rule's own label.
+    'es:shell.total',
+    'fr:shell.total',
+    'pt:shell.total',
+    'id:shell.total',
   ]);
 
   const en = shellLocales.en as Record<string, string>;
