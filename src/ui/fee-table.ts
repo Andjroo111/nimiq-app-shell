@@ -75,7 +75,7 @@ export function mountFeeTable(target: HTMLElement, o: FeeTableOptions): FeeTable
       tr.dataset.kind = r.kind;
       cell('th', tr, i18n.t(r.labelKey), -1, 'row');
       r.bps.forEach((bps, i) => {
-        const same = i > 0 && bps === r.bps[0] && bps !== 0;
+        const same = i > 0 && !r.flat && bps === r.bps[0] && bps !== 0;
         const c = cell('td', tr, same ? i18n.t('shell.feeSame') : bps === 0 ? '0' : fmtFeeBps(bps, lang), i + 1);
         if (i === 0 && r.baseKey && bps !== 0) {
           const base = document.createElement('span');
