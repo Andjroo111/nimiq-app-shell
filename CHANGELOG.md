@@ -3,6 +3,12 @@
 Started at v0.35.0. Earlier releases are in the git log (`release:` commits) and in
 docs/NEXT-SESSION.md.
 
+## v0.38.0
+
+| Change | What it does for an app |
+|---|---|
+| Flat 5% Cool pool row (Andrew, 2026-12-03) | New fee kind `pool`: 5% of rewards at every level, printed in every column of the fee table. `feeBps('pool')` is 500. Earn (3 / 2 / 1%) is store sales and name resales. New keys `shell.feeRowPool`, `shell.feeBaseRewards` in 13 locales. |
+
 ## v0.37.0
 
 | Change | What it does for an app |
