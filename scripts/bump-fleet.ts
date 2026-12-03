@@ -276,15 +276,19 @@ for (const app of apps) {
     continue;
   }
 
-  const branch = `chore/app-shell-${version}`;
+  // A re-pin (same release, tag pin to commit pin) gets its own branch: the
+  // release's bump branch is still on the remote, and pushing onto it is
+  // rejected as behind (12-02, all five apps of the first re-pin run).
+  const repin = tagPinned && from === version;
+  const branch = repin ? `chore/app-shell-${version}-commit-pin` : `chore/app-shell-${version}`;
   // `note` passed noteProblem above on every path that reaches here.
-  const bump: Bump = { version, from, note: note! };
+  const bump: Bump = { version, from: repin ? `${from} by tag` : from, note: note! };
   let work = app.dir;
   let wt: string | null = null;
 
   try {
     if (app.worktree) {
-      wt = `${process.env.HOME}/gdkc/projects/_worktrees/${app.repo}-${version}`;
+      wt = `${process.env.HOME}/gdkc/projects/_worktrees/${app.repo}-${version}${repin ? '-commit-pin' : ''}`;
       await sh(app.dir, `git worktree remove --force ${wt} 2>/dev/null; true`);
       const add = await sh(app.dir, `git worktree add -q -B ${branch} ${wt} origin/main`);
       if (!add.ok) throw new Error(`worktree: ${add.out}`);
