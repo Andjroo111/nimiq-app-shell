@@ -1,0 +1,104 @@
+// The member level, read from ONE endpoint served by nimiq.cool (fee rule,
+// Andrew yes 2026-12-03). Cool takes the LOWEST stake over the last 7 days from
+// its own log; this file only reads it. Shape agreed with cool - nimiq 12-03:
+//
+//   GET <base>/api/level/:address
+//   200 {"ok":true,"address","level":0|1|2,"minStakeLuna","windowDays":7,
+//        "thresholdsLuna":[1e11,1e12],"asOf":<ms>}
+//
+// FAILURE IS LEVEL 0. A down endpoint, a bad body or a level outside 0..2 reads
+// as no level, which is the full fee: a read may cost a member their discount
+// for a few minutes, never hand a discount to someone who has not earned it.
+
+import { levelForStake, MEMBER_WINDOW_DAYS, type MemberLevel } from './rule';
+
+/** nimiq.cool's Fly origin. The apex sits behind Cloudflare Access until /api/*
+ *  is bypassed there; pass `base` to point elsewhere. */
+export const COOL_API_BASE = 'https://nimiq-cool.fly.dev';
+
+export interface MemberStanding {
+  level: MemberLevel;
+  /** The lowest stake over the window, in luna. 0 when unknown. */
+  minStakeLuna: number;
+  windowDays: number;
+  /** When Cool computed it (ms), or null when this is the failure fallback. */
+  asOf: number | null;
+}
+
+export interface MemberLevelReaderOptions {
+  base?: string;
+  fetchImpl?: typeof fetch;
+  /** Default 5 min: the level moves at most once a settlement cycle. */
+  ttlMs?: number;
+  timeoutMs?: number;
+  now?: () => number;
+}
+
+export interface MemberLevelReader {
+  read(address: string): Promise<MemberStanding>;
+}
+
+const NONE: MemberStanding = { level: 0, minStakeLuna: 0, windowDays: MEMBER_WINDOW_DAYS, asOf: null };
+
+const compact = (a: string): string => a.replace(/\s+/g, '').toUpperCase();
+
+/** Parse Cool's body. Anything off-shape is null, and the caller reads level 0. */
+export function parseMemberStanding(body: unknown): MemberStanding | null {
+  if (!body || typeof body !== 'object') return null;
+  const b = body as Record<string, unknown>;
+  if (b.ok !== true) return null;
+  const level = b.level;
+  if (level !== 0 && level !== 1 && level !== 2) return null;
+  const min = typeof b.minStakeLuna === 'number' && Number.isFinite(b.minStakeLuna) && b.minStakeLuna >= 0 ? b.minStakeLuna : null;
+  if (min === null) return null;
+  // The level must agree with the stake it is built on. A server that says 2
+  // over a 5 NIM stake is wrong, and the lower of the two is the safe reading.
+  const level2 = Math.min(level, levelForStake(min)) as MemberLevel;
+  const windowDays = typeof b.windowDays === 'number' && b.windowDays > 0 ? b.windowDays : MEMBER_WINDOW_DAYS;
+  const asOf = typeof b.asOf === 'number' && Number.isFinite(b.asOf) ? b.asOf : null;
+  return { level: level2, minStakeLuna: min, windowDays, asOf };
+}
+
+export function createMemberLevelReader(o: MemberLevelReaderOptions = {}): MemberLevelReader {
+  const base = (o.base ?? COOL_API_BASE).replace(/\/+$/, '');
+  const doFetch = o.fetchImpl ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
+  const ttl = Math.max(0, o.ttlMs ?? 300_000);
+  const timeoutMs = o.timeoutMs ?? 8_000;
+  const now = o.now ?? Date.now;
+  const cache = new Map<string, { at: number; v: MemberStanding }>();
+  const inflight = new Map<string, Promise<MemberStanding>>();
+
+  async function load(key: string): Promise<MemberStanding> {
+    const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctl ? setTimeout(() => ctl.abort(), timeoutMs) : null;
+    try {
+      const res = await doFetch(`${base}/api/level/${encodeURIComponent(key)}`, {
+        headers: { accept: 'application/json' },
+        ...(ctl ? { signal: ctl.signal } : {}),
+      });
+      if (!res.ok) return NONE;
+      const v = parseMemberStanding(await res.json());
+      if (!v) return NONE;
+      cache.set(key, { at: now(), v });
+      return v;
+    } catch {
+      return NONE;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  return {
+    read(address: string): Promise<MemberStanding> {
+      const key = compact(address ?? '');
+      if (!/^NQ[0-9]{2}[0-9A-Z]{32}$/.test(key)) return Promise.resolve(NONE);
+      const hit = cache.get(key);
+      if (hit && now() - hit.at < ttl) return Promise.resolve(hit.v);
+      const running = inflight.get(key);
+      if (running) return running;
+      const p = load(key).finally(() => inflight.delete(key));
+      inflight.set(key, p);
+      return p;
+    },
+  };
+}

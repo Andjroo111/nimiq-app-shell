@@ -441,7 +441,7 @@ export function mountHistoryView(o: HistoryViewOptions): HistoryViewHandle {
 
     const dl = el('dl', 'nq-cc-txd-facts', txd);
     if (tx.timestamp !== null) fact(dl, 'shell.date', fmtDate(tx.timestamp, { dateStyle: 'medium', timeStyle: 'short' }));
-    if (tx.direction !== 'in') fact(dl, 'shell.fee', `${fmtNim(tx.feeLuna, { minDecimals: 0 })} NIM`);
+    if (tx.direction !== 'in') fact(dl, 'shell.networkFee', `${fmtNim(tx.feeLuna, { minDecimals: 0 })} NIM`);
     if (tx.message) fact(dl, 'shell.message', tx.message);
 
     const href = explorerUrl(network, tx.hash);
