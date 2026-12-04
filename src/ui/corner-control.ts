@@ -41,6 +41,7 @@ import { mountHistoryView, HISTORY_CSS, type HistoryViewHandle } from './history
 import { applyTheme, type ShellTheme } from './theme';
 import { nimiqQr } from './qr';
 import { formatAddressBlocks, reformatInPlace, significantChars } from './address-input';
+import { ADDRESS_FIELD_CSS } from './address-field';
 import { createNameResolver, isNameInput, type NameResolverOptions } from '../names';
 import { mountNameLookup, NAME_LOOKUP_CSS } from './name-lookup';
 import { createEvmWallet, type EvmWallet } from '../evm';
@@ -913,74 +914,7 @@ button.nq-cc-name:focus-visible { outline:2px solid var(--nq-cc-accent, var(--ni
 .nq-cc-recipient-icon { display:block; width:36px; height:36px; flex:none; }
 .nq-cc-recipient-icon > * { display:block; width:100%; height:100%; }
 
-/* Recipient: nine four-char blocks in a 3x3 grid, the wallet's send-modal field
-   scaled to this menu. One textarea holding a 14-character line per row
-   ("XXXX XXXX XXXX"), so the blocks sit at fixed FRACTIONS of the line in any
-   monospace font. Everything below is in ch for that reason: a px or rem
-   geometry drifts the moment Fira Mono is missing and the fallback's advance
-   differs, which is the documented cause of address grids looking wonky.
-
-   Inset box-shadow for the border, never border (rule 1). */
-.nq-cc-addr-field { position:relative; border-radius:8px; padding:7px 0;
-  /* The block gap, ONE declaration read by the text and by the tick rules.
-     EXTRA space on top of the one space between blocks. v0.33 measured the
-     wallet's field: a plain "XXXX XXXX XXXX" line, one space between blocks,
-     a 15px advance on a 390px sheet. By share that is 17px Fira Mono with no
-     extra gap in a field 58.5% of the card (159px), where the old 4ch gap at
-     14px needed 204px (75%). Bigger type in a narrower field. */
-  --nq-cc-addr-gap:0ch;
-  width:100%; max-width:159px; margin-inline:auto; box-sizing:border-box;
-  background:var(--nq-cc-input-bg, var(--nq-cc-card-bg, #fff));
-  box-shadow:inset 0 0 0 2px color-mix(in srgb, var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348)) 12%, transparent);
-  transition:box-shadow .15s var(--nimiq-ease, cubic-bezier(.25,0,0,1)); }
-.nq-cc-addr-field:focus-within { box-shadow:inset 0 0 0 2px var(--nq-cc-accent, var(--nimiq-light-blue, #0582ca)); }
-/* A formatted line is 14 characters plus two block gaps. The gap is
-   WORD-SPACING rather than a bigger font or letter-spacing, because the
-   reference is tight four-character blocks separated by air: widening the
-   letters would space the characters inside a block too, and the four
-   characters of a block read as one unit. */
-.nq-cc-addr-input { display:block; margin:0 auto; padding:0; border:none;
-  width:calc(14ch + 2 * var(--nq-cc-addr-gap));
-  word-spacing:var(--nq-cc-addr-gap);
-  outline:none; resize:none; overflow:hidden; background:transparent;
-  font-family:'Fira Mono',ui-monospace,monospace; font-size:17px; line-height:28px;
-  /* LEFT, not centred. A full address fills the field exactly, so this only
-     moves a partial one and the placeholder, and those are the two states that
-     were wrong: the wallet's "NQ" sits at the start of the first cell and ours
-     floated in the middle of the box. */
-  text-transform:uppercase; text-align:left;
-  color:var(--nq-cc-input-fg, var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348))); }
-.nq-cc-addr-input::placeholder { opacity:.32; }
-/* The separators, drawn on ONE element behind the text so the textarea keeps a
-   single caret and a single selection.
-
-   The column rules sit in the two gaps between blocks, at characters 4.5 and
-   9.5 of the 14-character line, which is 2.5ch either side of centre. This
-   element must carry the same font as the textarea, or its ch unit is Mulish's
-   and the rules land in the middle of the text.
-   NOTE: this block is a JS template literal, so it must never contain a
-   backtick. Writing ch in code quotes here is what broke the build once. */
-.nq-cc-addr-rules { position:absolute; inset:7px 0; pointer-events:none;
-  font-family:'Fira Mono',ui-monospace,monospace; font-size:17px;
-  --nq-cc-addr-rule:color-mix(in srgb, var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348)) 10%, transparent);
-  /* Block 1 ends at char 4 and block 2 starts at char 5 plus the gap, so the
-     gap centre is 2.5ch + half a gap either side of the line's centre. Derived
-     rather than eyeballed, so changing the gap moves the rules with it. */
-  --nq-cc-addr-rule-x:calc(2.5ch + var(--nq-cc-addr-gap) / 2);
-  /* Six ticks, two columns by three rows, each one line tall and centred in
-     its row. A full-height rule turns the field into a table with nine cells;
-     the wallet's ticks read as separators inside one field, which is what it
-     is. */
-  --nq-cc-addr-tick:1px 16px;
-  background:
-    linear-gradient(var(--nq-cc-addr-rule), var(--nq-cc-addr-rule)) calc(50% - var(--nq-cc-addr-rule-x)) 16.667%/var(--nq-cc-addr-tick) no-repeat,
-    linear-gradient(var(--nq-cc-addr-rule), var(--nq-cc-addr-rule)) calc(50% + var(--nq-cc-addr-rule-x)) 16.667%/var(--nq-cc-addr-tick) no-repeat,
-    linear-gradient(var(--nq-cc-addr-rule), var(--nq-cc-addr-rule)) calc(50% - var(--nq-cc-addr-rule-x)) 50%/var(--nq-cc-addr-tick) no-repeat,
-    linear-gradient(var(--nq-cc-addr-rule), var(--nq-cc-addr-rule)) calc(50% + var(--nq-cc-addr-rule-x)) 50%/var(--nq-cc-addr-tick) no-repeat,
-    linear-gradient(var(--nq-cc-addr-rule), var(--nq-cc-addr-rule)) calc(50% - var(--nq-cc-addr-rule-x)) 83.333%/var(--nq-cc-addr-tick) no-repeat,
-    linear-gradient(var(--nq-cc-addr-rule), var(--nq-cc-addr-rule)) calc(50% + var(--nq-cc-addr-rule-x)) 83.333%/var(--nq-cc-addr-tick) no-repeat,
-    linear-gradient(var(--nq-cc-addr-rule), var(--nq-cc-addr-rule)) 50% 33.333%/calc(100% - 12px) 1px no-repeat,
-    linear-gradient(var(--nq-cc-addr-rule), var(--nq-cc-addr-rule)) 50% 66.667%/calc(100% - 12px) 1px no-repeat; }
+${ADDRESS_FIELD_CSS}
 /* inputs: inset box-shadow border, never border (rule 1) */
 .nq-cc-input { width:100%; border:none; border-radius:8px; padding:11px 12px; font-family:inherit; font-size:18px;
   font-size:14px; font-weight:600;

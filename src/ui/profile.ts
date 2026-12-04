@@ -11,7 +11,7 @@ import type { Account, Wallet } from '../wallet';
 import type { I18n } from '../i18n';
 
 // Inline hexagon placeholder (the Nimiq identicon "no address" state).
-const PLACEHOLDER_SVG =
+export const PLACEHOLDER_SVG =
   'data:image/svg+xml,' +
   encodeURIComponent(
     '<svg width="64" height="64" viewBox="0 -4 64 64" xmlns="http://www.w3.org/2000/svg">' +
@@ -86,7 +86,7 @@ function ensureStyles(): void {
 
 /** Resolve an identicon data URL via @nimiq/iqons when available, else the
  *  hexagon placeholder. Best-effort, never throws. */
-async function identiconUrl(address: string | null): Promise<string> {
+export async function identiconUrl(address: string | null): Promise<string> {
   if (!address) return PLACEHOLDER_SVG;
   try {
     // @nimiq/iqons is an OPTIONAL peer dependency. The computed specifier keeps
