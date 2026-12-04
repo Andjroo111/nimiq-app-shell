@@ -397,3 +397,13 @@ export {
 } from './fees/member';
 export { readNetworkYieldBps } from './fees/yield';
 export { mountFeeTable, FEE_TABLE_CSS, type FeeTableHandle, type FeeTableOptions } from './ui/fee-table';
+// ---- the wallet's recipient field + identicon, for a host's own send-shaped form ----
+export {
+  mountAddressField,
+  renderIdenticon,
+  ADDRESS_FIELD_CSS,
+  type AddressFieldHandle,
+  type AddressFieldOptions,
+  type AddressFieldState,
+  type RenderIdenticonOptions,
+} from './ui/address-field';
