@@ -21,9 +21,9 @@ lock-in (the chain apps are vanilla, not Vue):
 
 It is built for **Bun** and for **no-bundler vanilla PWAs**. It does **no chain
 reads** (balances, settlement watching), that's
-[`nimiq-settlement`](https://github.com/Andjroo111/nimiq-settlement)'s job, and it
-has **no cashlink method**: apps mint cashlinks via `signAndSend` plus their own
-offline codec.
+[`nimiq-settlement`](https://github.com/Andjroo111/nimiq-settlement)'s job. Its only
+cashlink is the Hub's own popup (`wallet.createCashlink()`, Hub mode only); apps
+that mint cashlinks themselves do it via `signAndSend` plus their own offline codec.
 
 ---
 
@@ -919,9 +919,20 @@ pieces were the wrong SHAPE:
 A row of faces reads as people; a row of grey pills reads as filter tags, and
 the shape is the thing being recognised. Three recents, like the wallet: a
 fourth either shrinks the faces past recognising or pushes the band wider than
-the card. The footer only appears when the host wired `createCashlink` or
+the card. The footer only appears when there is a cashlink (the host's
+`createCashlink`, else the Hub wallet's own `wallet.createCashlink`) or a
 `scan`, because an "Address unavailable?" that offers nothing is worse than no
 footer.
+
+##### The frame on every site (2026-12-03)
+
+A site with no address book used to show the field alone in an empty card. Now
+the band is always there: the host's contacts (NIM only), then the recipients of
+this account's own built-in sends (`nq-shell:recent:<SENDER>` in localStorage,
+most recent first, max 3), then empty seats (a faint hexagon over a grey bar) up
+to three. A recent is named by the host's book, else a stored account label,
+else its first two blocks. On a Hub site the footer always shows, because the
+wallet brings its own cashlink.
 
 ⚠ **The field is deliberately not focused.** The wallet's sits unfocused with
 its grey border; ours opened wearing a blue ring across the whole card, and on
@@ -1324,8 +1335,8 @@ bytecode, which nothing on the read path consults; see `scripts/build-dist.ts`.
 ## What's intentionally NOT here
 
 - **Chain reads** (balance, settlement watching) → use `nimiq-settlement`.
-- **Cashlinks**, no cashlink method; mint via `signAndSend` + your own offline
-  codec.
+- **Cashlink minting**, beyond the Hub's own popup (`wallet.createCashlink()`);
+  mint via `signAndSend` + your own offline codec.
 - **HTLC / contract-creation signing**, the Hub backend signs basic transfers
   only; apps needing HTLC drop to `@nimiq/hub-api` directly (see Hashmark).
 

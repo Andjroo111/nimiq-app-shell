@@ -27,8 +27,8 @@ export interface SendArgs {
   feeLuna?: number;
   /**
    * Optional transaction data. A UTF-8 string or raw bytes. Apps that mint
-   * cashlinks pass their own offline-encoded payload here — there is no
-   * cashlink method on this shell by design.
+   * cashlinks pass their own offline-encoded payload here. The shell's only
+   * cashlink is the Hub's own popup (Wallet.createCashlink).
    */
   data?: string | Uint8Array;
   /** Optional explicit validity-start height. Auto-filled when omitted. */
@@ -114,6 +114,12 @@ export interface Wallet {
    *  (the Hub client), so a later `signMessage` called inside a tap opens its
    *  popup synchronously. Safari blocks a popup opened after an await. */
   prepareSigning?(): Promise<void>;
+  /** Optional: open the wallet's own "Create a Cashlink" flow. Hub mode only
+   *  (HubApi.createCashlink); absent in Nimiq Pay. Rejects when the user closes
+   *  the popup, so a caller treats a rejection as a possible cancel. Call it
+   *  inside a tap with the client warmed by `prepareSigning`, or Safari blocks
+   *  the popup. */
+  createCashlink?(): Promise<void>;
   /** Subscribe to account changes. Returns an unsubscribe function. */
   onAccountChange(cb: AccountChangeListener): () => void;
   /** Forget the connected account (local only — does not revoke the wallet). */

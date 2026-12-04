@@ -54,6 +54,9 @@ export interface HubClient {
     req: { appName: string; signer?: string; message: string | Uint8Array },
     behavior?: unknown,
   ): Promise<{ signer: string; signerPublicKey: Uint8Array; signature: Uint8Array }>;
+  /** Optional in the slice so test fakes need not grow it; the real HubApi
+   *  always has it. */
+  createCashlink?(req: { appName: string }, behavior?: unknown): Promise<unknown>;
   on?(...args: unknown[]): void;
   checkRedirectResponse?(): Promise<void>;
 }
@@ -221,6 +224,18 @@ export class HubBackend implements WalletBackend {
       // SIGNED_MESSAGE path, not CONNECT_CHALLENGE.
       prefix: 'signed-message' as const,
     }));
+  }
+
+  /** The Hub's "Create a Cashlink" popup. Needs only appName: the Hub asks the
+   *  user which account funds it. Not `async`, for the same reason as
+   *  signMessage: with the client loaded the popup opens synchronously inside
+   *  this call, so a tap keeps its user gesture. Rejects on a closed popup;
+   *  callers treat that as a cancel. */
+  createCashlink(): Promise<void> {
+    if (!this.client) return this.resolveClient().then(() => this.createCashlink());
+    const client = this.client;
+    if (!client.createCashlink) return Promise.reject(new Error('Hub: this client cannot create cashlinks'));
+    return client.createCashlink({ appName: this.appName }).then(() => undefined);
   }
 
   disconnect(): void {

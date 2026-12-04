@@ -428,6 +428,12 @@ function createMockWallet({ mode, connected }) {
       log('info', 'wallet.signMessage()', message);
       return { address: MOCK_ADDRESS, message, publicKeyHex: 'de'.repeat(32), signatureHex: 'ad'.repeat(64) };
     },
+    /* The Hub facade brings its own cashlink, Nimiq Pay does not, so the
+       mock mirrors that: in hub mode the send footer shows without the
+       "Create a Cashlink" host option. */
+    ...(mode === 'hub' ? {
+      async createCashlink() { log('info', 'wallet.createCashlink()'); },
+    } : {}),
     onAccountChange(cb) { listeners.add(cb); return () => listeners.delete(cb); },
     disconnect() { log('info', 'wallet.disconnect()'); account = null; emit(); renderState(); },
   };

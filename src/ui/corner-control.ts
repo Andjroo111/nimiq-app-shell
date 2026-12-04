@@ -8,18 +8,22 @@
 // bare QR-scan glyph), the address hidden BEHIND Receive (QR + 3×3 tap-to-copy
 // grid with the wallet Copyable's blue-holds-until-blur states), Language and
 // "Show amounts in" as collapsed value rows expanding into flag-hex card grids,
-// an opt-in "Create a Cashlink" row, "Open in Nimiq Pay", a network row ONLY on
+// "Open in Nimiq Pay", a network row ONLY on
 // testnet, and a quiet Disconnect. Inside Nimiq Pay (wallet.mode === 'miniapp')
 // the wallet is ambient: the face collapses to the current-language flag and the
 // menu keeps only the language picker.
 //
 // Production seams are OPTIONAL and unwired rows simply don't render (no dead
-// buttons): send/scan/createCashlink/onboard/onRename/getBalanceLuna/fiat/qr.
+// buttons): send/scan/onboard/onRename/getBalanceLuna/fiat/qr. The send step
+// one carries the wallet's whole frame on every site: the contacts band (host
+// contacts, then built-in per-sender recents, then empty seats up to three)
+// and, where there is a cashlink, the "Address unavailable?" footer.
 // NOTE (verified vs @nimiq/hub-api): HubApi.rename requires an accountId that
 // chooseAddress never returns, so ecosystem-wide rename must come from the host
 // (e.g. an app holding accountIds via Hub list()) — that is WHY onRename is a
 // seam and the name is plain text without it. createCashlink needs only appName,
-// so hosts can wire it directly. Disconnect is always the LOCAL forget
+// so the Hub backend offers it itself (wallet.createCashlink) and the footer
+// uses it unless the host passes its own. Disconnect is always the LOCAL forget
 // (wallet.disconnect()) — never Hub logout.
 
 import type { I18n } from '../i18n';
@@ -43,6 +47,7 @@ import { nimiqQr } from './qr';
 import { formatAddressBlocks, reformatInPlace, significantChars } from './address-input';
 import { createNameResolver, isNameInput, type NameResolverOptions } from '../names';
 import { mountNameLookup, NAME_LOOKUP_CSS } from './name-lookup';
+import { compactAddress, readRecents, rememberRecent, shortAddress } from './send-recents';
 import { createEvmWallet, type EvmWallet } from '../evm';
 import { EVM_SECTION_CSS, mountEvmSection, type EvmSectionHandle } from './evm-section';
 
@@ -179,9 +184,14 @@ export interface CornerControlOptions {
   send?: () => void;
   /** Wire the QR-scan button. Hidden when absent. */
   scan?: () => void;
-  /** Wire "Create a Cashlink" (HubApi.createCashlink). It appears under the send
-   *  step-one field, beneath "Address unavailable?", which is where the wallet
-   *  puts it. Absent leaves that footer out. Was a main-menu row until v0.28.0. */
+  /** OVERRIDE "Create a Cashlink". It appears under the send step-one field,
+   *  beneath "Address unavailable?", which is where the wallet puts it.
+   *
+   *  Usually unnecessary: a Hub wallet already has `wallet.createCashlink`
+   *  (HubApi.createCashlink, needs only appName), and the footer uses that when
+   *  this is absent. Pass this only for an app-specific cashlink flow; it wins
+   *  over the wallet's. With neither (Nimiq Pay, a host wallet without one) and
+   *  no `scan`, the footer is left out. Was a main-menu row until v0.28.0. */
   createCashlink?: () => void;
   /** Wire the signed-out "New to Nimiq? Create a wallet" line. Hidden when absent.
    *
@@ -762,6 +772,16 @@ button.nq-cc-name:focus-visible { outline:2px solid var(--nq-cc-accent, var(--ni
 .nq-cc-contact:hover .nq-cc-contact-name { color:var(--nq-cc-accent, var(--nimiq-light-blue, #0582ca)); }
 .nq-cc-contact:focus-visible { outline:2px solid var(--nq-cc-accent, var(--nimiq-light-blue, #0582ca)); outline-offset:2px;
   border-radius:6px; }
+/* An EMPTY seat, which is what the wallet shows before you have paid anyone: a
+   faint hexagon over a short grey bar where the name will go. The band keeps
+   its shape with nobody in it, so a fresh account sees the same frame as a
+   busy one instead of a field floating alone in an empty card. */
+.nq-cc-contact-slot { display:flex; flex-direction:column; align-items:center; gap:9px;
+  width:54px; pointer-events:none; }
+.nq-cc-contact-slot .nq-cc-contact-icon { opacity:.45;
+  color:var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348)); }
+.nq-cc-contact-bar { display:block; width:38px; height:5px; border-radius:3px;
+  background:color-mix(in srgb, var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348)) 9%, transparent); }
 /* A short GREY uppercase section label, which is the one uppercase nimiq-ui
    allows (rule 17) and exactly what the wallet ships here. */
 .nq-cc-eyebrow { margin:46px 0 0; font-size:11px; font-weight:700; text-transform:uppercase;
@@ -2469,28 +2489,39 @@ export function mountMiniWallet(
   // the wrong one.
   // The band, above the field where the wallet puts it: a saved recipient is a
   // way to SKIP the typing, and an offer to skip work belongs before the work.
+  // ALWAYS shown (2026-12-03): with nobody to offer, it holds three empty
+  // seats, which is the wallet's own first-run frame.
   const contactsBand = el('div', 'nq-cc-contacts-band', sendToBody);
-  contactsBand.hidden = true;
   const book = el('div', 'nq-cc-book', contactsBand);
   book.insertAdjacentHTML('beforeend', CONTACT_BOOK);
   const bookLabel = el('span', 'nq-cc-book-label', book);
   tNode(bookLabel, 'shell.contacts');
   el('div', 'nq-cc-contacts-rule', contactsBand);
   const contactsRow = el('div', 'nq-cc-contacts', contactsBand);
-  contactsRow.hidden = true;
   sendToBody.insertBefore(contactsBand, recipientHead);
 
-  // The footer, which only exists when the host wired something for it. An
-  // "Address unavailable?" that offers nothing is worse than no footer.
+  // The cashlink: the host's hook wins, else the wallet's own (the Hub
+  // backend has one, Nimiq Pay does not). The wallet's promise is swallowed on
+  // purpose: closing the Hub's cashlink popup is a cancel, a normal outcome,
+  // and nothing here would have anything useful to say about a failure the
+  // Hub has already shown in its own window.
+  const createCashlink: (() => void) | undefined = options.createCashlink
+    ?? (wallet?.createCashlink ? () => void wallet.createCashlink!().catch(() => {}) : undefined);
+  // The footer, which only exists when there is something for it. An
+  // "Address unavailable?" that offers nothing is worse than no footer. On a
+  // Hub site the wallet's own cashlink means it is always there.
   const sendToFoot = el('div', 'nq-cc-sendto-foot', sendToBody);
-  sendToFoot.hidden = !options.createCashlink && !options.scan;
-  if (options.createCashlink) {
+  sendToFoot.hidden = !createCashlink && !options.scan;
+  if (createCashlink) {
     const ask = el('p', 'nq-cc-unavailable', sendToFoot);
     tNode(ask, 'shell.addressUnavailable');
     const pill = el('button', 'nq-cc-request-open', sendToFoot);
     pill.type = 'button';
     tNode(pill, 'shell.createCashlink');
-    pill.addEventListener('click', () => { setOpen(false); options.createCashlink!(); });
+    // Called synchronously inside the tap: the Hub opens its popup before its
+    // first await when its client is loaded (openSend warms it), and Safari
+    // blocks a popup opened after one.
+    pill.addEventListener('click', () => { setOpen(false); createCashlink(); });
   }
   if (options.scan) {
     const scanBtn = el('button', 'nq-cc-scan-open', sendToFoot);
@@ -2523,27 +2554,54 @@ export function mountMiniWallet(
     }
   }
 
+  /** Fill the recipient field from a face in the band, contact or recent. */
+  function pickRecipient(address: string): void {
+    writeRecipient(formatAddressBlocks(address));
+    validateSend();
+    recipientInput.focus();
+    // Caret to the START. The grid shows all nine blocks at once now, so
+    // this is no longer about scrolling the first ones back into view; it
+    // is so the field reads from its beginning, which is the half people
+    // actually recognise, rather than parking mid-address.
+    recipientInput.setSelectionRange(0, 0);
+    advanceToAmount();
+  }
+
   async function renderContacts(): Promise<void> {
-    if (!options.contacts) return;
     let entries: ShellContact[] = [];
-    try {
-      entries = (await options.contacts.list()) ?? [];
-    } catch {
-      // The host's address book is the host's problem. A send view that
-      // refuses to open because a contacts read failed is worse than one
-      // without chips.
-      entries = [];
+    if (options.contacts) {
+      try {
+        entries = (await options.contacts.list()) ?? [];
+      } catch {
+        // The host's address book is the host's problem. A send view that
+        // refuses to open because a contacts read failed is worse than one
+        // without chips.
+        entries = [];
+      }
     }
     // Only contacts for the asset being sent. Offering a Polygon address while
     // sending NIM is offering a mistake; an entry with no asset is NIM, which
     // is what the built-in send view moves.
     const usable = entries.filter((c) => (c.asset ?? 'NIM') === 'NIM');
-    contactsRow.textContent = '';
     // THREE, like the wallet's row of recents. A fourth would either shrink the
-    // faces past recognising or push the band wider than the card.
-    const shown = usable.slice(0, 3);
-    contactsRow.hidden = shown.length === 0;
-    contactsBand.hidden = shown.length === 0;
+    // faces past recognising or push the band wider than the card. The host's
+    // book first, then the people this account paid from here lately.
+    const shown: { label: string; address: string }[] = usable.slice(0, 3);
+    const sender = wallet?.account?.address;
+    if (sender) {
+      for (const recent of readRecents(sender)) {
+        if (shown.length >= 3) break;
+        if (shown.some((c) => compactAddress(c.address) === recent)) continue;
+        // A name the person already gave beats the bare blocks: the host's
+        // book first, then a label stored for one of their own accounts.
+        const named = usable.find((c) => compactAddress(c.address) === recent);
+        shown.push({
+          label: named?.label ?? storedLabel(recent) ?? shortAddress(recent),
+          address: recent.replace(/(.{4})(?=.)/g, '$1 '),
+        });
+      }
+    }
+    contactsRow.textContent = '';
     for (const contact of shown) {
       const chip = el('button', 'nq-cc-contact', contactsRow);
       chip.type = 'button';
@@ -2553,17 +2611,16 @@ export function mountMiniWallet(
       else face.insertAdjacentHTML('beforeend', PLACEHOLDER_HEX);
       const name = el('span', 'nq-cc-contact-name', chip);
       name.textContent = contact.label;
-      chip.addEventListener('click', () => {
-        writeRecipient(formatAddressBlocks(contact.address));
-        validateSend();
-        recipientInput.focus();
-        // Caret to the START. The grid shows all nine blocks at once now, so
-        // this is no longer about scrolling the first ones back into view; it
-        // is so the field reads from its beginning, which is the half people
-        // actually recognise, rather than parking mid-address.
-        recipientInput.setSelectionRange(0, 0);
-        advanceToAmount();
-      });
+      chip.addEventListener('click', () => pickRecipient(contact.address));
+    }
+    // Empty seats up to three, never tappable and never read out: there is
+    // nobody in them.
+    for (let i = shown.length; i < 3; i += 1) {
+      const slot = el('span', 'nq-cc-contact-slot', contactsRow);
+      slot.setAttribute('aria-hidden', 'true');
+      const face = el('span', 'nq-cc-contact-icon', slot);
+      face.insertAdjacentHTML('beforeend', PLACEHOLDER_HEX);
+      el('span', 'nq-cc-contact-bar', slot);
     }
   }
   // ---- step two: how much -------------------------------------------------
@@ -2808,6 +2865,9 @@ export function mountMiniWallet(
     // Read on open, not at mount: the host's book can change between sends, and
     // a list captured at mount goes stale in a long-lived page.
     void renderContacts();
+    // Load the Hub client now, so a tap on "Create a Cashlink" can open the
+    // popup synchronously. Only when that tap goes to the wallet's own.
+    if (!options.createCashlink && wallet.createCashlink) void wallet.prepareSigning?.().catch(() => {});
   }
   function closeSend(): void {
     root.classList.remove('nq-cc-show-send');
@@ -2817,7 +2877,7 @@ export function mountMiniWallet(
   /** The money moved (or is moving): show the done view, clear the fields so
    *  the button cannot fire again, and close. `pending` keeps the sheet up
    *  longer, with a line saying not to send again. */
-  function markSent(spaced: string, pending: boolean): void {
+  function markSent(spaced: string, pending: boolean, sender: string): void {
     sendDoneLabel.hidden = pending;
     sendPendingLabel.hidden = !pending;
     viewSend.classList.add('nq-cc-sent');
@@ -2826,6 +2886,8 @@ export function mountMiniWallet(
     // before it, because a prompt between "Send" and the money moving is an
     // obstacle at the worst possible moment.
     void offerToSave(spaced);
+    // Remember who was paid, under who paid them, for the next step one.
+    rememberRecent(sender, spaced);
     writeRecipient('');
     amountInput.value = '';
     fitAmount();
@@ -2840,6 +2902,8 @@ export function mountMiniWallet(
     if (!wallet) return; // language-only: the send view is never reachable
     const compact = compactRecipient();
     const spaced = compact.replace(/(.{4})(?=.)/g, '$1 ');
+    // Captured before the wallet dialog: the account could change under it.
+    const sender = wallet.account?.address ?? '';
     sendConfirm.disabled = true;
     sendError.textContent = '';
     sendConfirm.textContent = i18n.t('shell.sending');
@@ -2851,7 +2915,7 @@ export function mountMiniWallet(
         ...(message ? { data: message } : {}),
       });
       if (result) {
-        markSent(spaced, false);
+        markSent(spaced, false, sender);
       } else {
         // mobile redirect flow: the page is navigating to the wallet
         closeSend();
@@ -2863,7 +2927,7 @@ export function mountMiniWallet(
       const f = describeSendFailure(err);
       // The hint replaces the generic line: it already says what went wrong,
       // and joining two sentences breaks punctuation in zh, ko and hi.
-      if (f.kind === 'pending') markSent(spaced, true);
+      if (f.kind === 'pending') markSent(spaced, true, sender);
       else if (f.kind !== 'cancelled') sendError.textContent = i18n.t(f.hintKey ?? 'shell.sendFailed');
     } finally {
       sendConfirm.textContent = i18n.t('shell.sendNim');
