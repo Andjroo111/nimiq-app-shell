@@ -180,13 +180,22 @@ export function mountAddressField(target: HTMLElement, options: AddressFieldOpti
  *  The face needs @nimiq/iqons resolvable from the host's bundle (bun or vite
  *  resolve the optional peer, as nimiq.cool's does). A page that loads the
  *  shell from the CDN with no bundler keeps the placeholder hexagon. */
-export function renderIdenticon(address: string, sizePx = 36): HTMLElement {
-  const box = document.createElement('span');
+export interface RenderIdenticonOptions {
+  /** The document to build in. Default: the global document. */
+  doc?: Document;
+  /** Swap the face resolver (a host with its own identicons, or a test).
+   *  Default: @nimiq/iqons via the shell's optional-peer import. */
+  resolve?: (address: string) => Promise<string>;
+}
+
+export function renderIdenticon(address: string, sizePx = 36, opts: RenderIdenticonOptions = {}): HTMLElement {
+  const doc = opts.doc ?? document;
+  const box = doc.createElement('span');
   box.className = 'nq-identicon';
   box.style.display = 'inline-block';
   box.style.width = `${sizePx}px`;
   box.style.height = `${sizePx}px`;
-  const img = document.createElement('img');
+  const img = doc.createElement('img');
   img.alt = '';
   img.src = PLACEHOLDER_SVG;
   img.style.display = 'block';
@@ -194,7 +203,7 @@ export function renderIdenticon(address: string, sizePx = 36): HTMLElement {
   img.style.height = '100%';
   box.appendChild(img);
   if (isValidNimAddress(address)) {
-    void identiconUrl(address).then((url) => { img.src = url; }, () => {});
+    void (opts.resolve ?? identiconUrl)(address).then((url) => { img.src = url; }, () => {});
   }
   return box;
 }

@@ -405,4 +405,5 @@ export {
   type AddressFieldHandle,
   type AddressFieldOptions,
   type AddressFieldState,
+  type RenderIdenticonOptions,
 } from './ui/address-field';

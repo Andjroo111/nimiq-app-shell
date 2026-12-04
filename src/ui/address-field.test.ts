@@ -1,6 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import { mountAddressField, renderIdenticon, ADDRESS_FIELD_CSS } from './address-field';
 import { CORNER_CONTROL_CSS } from './corner-control';
+import { Window } from 'happy-dom';
+
+// Its own DOM: run alone, this file must not lean on globals another test file
+// left behind (bun test shares globals across files).
+const w = new Window();
+for (const key of ['document', 'HTMLElement', 'Event']) {
+  (globalThis as unknown as Record<string, unknown>)[key] = (w as unknown as Record<string, unknown>)[key];
+}
 
 const VALID = 'NQ60 R21B PBC5 A01G 5KJU FHER 1XVU 8RAK U67S';
 
@@ -55,10 +63,16 @@ describe('renderIdenticon', () => {
     expect(el.querySelector('img')!.getAttribute('src')!.startsWith('data:image/svg+xml')).toBe(true);
   });
 
-  test('an invalid address never gets a face', async () => {
-    const el = renderIdenticon('NQ00 NOPE', 36);
-    const before = el.querySelector('img')!.src;
-    await new Promise((r) => setTimeout(r, 20));
-    expect(el.querySelector('img')!.src).toBe(before);
+  test('a valid address gets its face, an invalid one never asks for one', async () => {
+    const asked: string[] = [];
+    const resolve = async (a: string) => { asked.push(a); return 'data:image/png;base64,FACE'; };
+    const good = renderIdenticon(VALID, 36, { resolve });
+    const bad = renderIdenticon('NQ00 NOPE', 36, { resolve });
+    const badWrongSum = renderIdenticon(VALID.replace('U67S', 'U67T'), 36, { resolve });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(asked).toEqual([VALID]);
+    expect(good.querySelector('img')!.getAttribute('src')).toBe('data:image/png;base64,FACE');
+    expect(bad.querySelector('img')!.getAttribute('src')!.startsWith('data:image/svg+xml')).toBe(true);
+    expect(badWrongSum.querySelector('img')!.getAttribute('src')!.startsWith('data:image/svg+xml')).toBe(true);
   });
 });
