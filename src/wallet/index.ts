@@ -178,6 +178,12 @@ export function createWallet(
       if (persist) writePersisted(null);
     },
   };
+  // Only where the backend has one (Hub), so `wallet.createCashlink` being
+  // present IS the answer to "can this wallet make a cashlink". A pass-through,
+  // not async: the Hub popup must open inside the caller's tap.
+  if (backend.createCashlink) {
+    wallet.createCashlink = (): Promise<void> => backend.createCashlink!();
+  }
 
   return wallet;
 }

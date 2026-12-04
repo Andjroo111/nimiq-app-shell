@@ -18,6 +18,9 @@ export interface WalletBackend {
   signMessage(message: string): Promise<SignMessageResult>;
   /** Optional warm-up for signMessage; see Wallet.prepareSigning. */
   prepareSigning?(): Promise<void>;
+  /** Optional: the wallet's own cashlink flow; see Wallet.createCashlink. The
+   *  Hub backend has it, the mini-app backend does not. */
+  createCashlink?(): Promise<void>;
   /** Register the callback createWallet uses to keep its `account` in sync and
    *  fan out to onAccountChange subscribers. */
   setAccountChange(cb: (account: Account | null) => void): void;

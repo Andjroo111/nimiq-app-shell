@@ -409,10 +409,11 @@ describe('saved recipients', () => {
     await settle();
   };
 
-  test('no contacts wired renders no chips', async () => {
+  test('no contacts wired renders no chips, only empty seats', async () => {
     const host = mount();
     await openSend(host);
-    expect((host.querySelector('.nq-cc-contacts') as HTMLElement)?.hidden).toBe(true);
+    expect(host.querySelectorAll('.nq-cc-contact').length).toBe(0);
+    expect(host.querySelectorAll('.nq-cc-contact-slot').length).toBe(3);
   });
 
   // Offering a Polygon address while sending NIM is offering a mistake.
@@ -446,7 +447,8 @@ describe('saved recipients', () => {
     const host = mount({ list: () => { throw new Error('store offline'); } });
     await openSend(host);
     expect(host.querySelector('.nq-cc')?.className).toContain('nq-cc-show-send');
-    expect((host.querySelector('.nq-cc-contacts') as HTMLElement)?.hidden).toBe(true);
+    expect(host.querySelectorAll('.nq-cc-contact').length).toBe(0);
+    expect(host.querySelectorAll('.nq-cc-contact-slot').length).toBe(3);
   });
 });
 
@@ -1631,10 +1633,12 @@ describe('step one is the wallet\'s Send Transaction sheet', () => {
     expect(band.querySelector('.nq-cc-contacts-rule')).toBeTruthy();
   });
 
-  test('no contacts wired leaves the band out entirely', async () => {
+  // The wallet's first-run frame, not a field floating alone (2026-12-03).
+  test('no contacts wired still shows the band, with three empty seats', async () => {
     const { host } = mount({ contacts: undefined });
     await openSend(host);
-    expect((host.querySelector('.nq-cc-contacts-band') as HTMLElement).hidden).toBe(true);
+    expect((host.querySelector('.nq-cc-contacts-band') as HTMLElement).hidden).toBe(false);
+    expect(host.querySelectorAll('.nq-cc-contact-slot').length).toBe(3);
   });
 
   // The one uppercase nimiq-ui allows (rule 17, a short grey section label) and
