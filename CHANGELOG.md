@@ -3,6 +3,12 @@
 Started at v0.35.0. Earlier releases are in the git log (`release:` commits) and in
 docs/NEXT-SESSION.md.
 
+## v0.39.0
+
+| Change | What it does for an app |
+|---|---|
+| Send step one carries the wallet frame (Andrew, 2026-12-03) | The Enter Address screen always shows the Contacts row: the last 3 recipients per sender (kept on the device), padded with placeholder seats. It always offers "Address unavailable? Create a Cashlink" in Hub mode, through the new optional `Wallet.createCashlink()`. A host `createCashlink` option still wins. No app change is needed. |
+
 ## v0.38.0
 
 | Change | What it does for an app |

@@ -439,6 +439,16 @@ button.nq-cc-name:focus-visible { outline:2px solid var(--nq-cc-accent, var(--ni
 .nq-cc-contact:hover .nq-cc-contact-name { color:var(--nq-cc-accent, var(--nimiq-light-blue, #0582ca)); }
 .nq-cc-contact:focus-visible { outline:2px solid var(--nq-cc-accent, var(--nimiq-light-blue, #0582ca)); outline-offset:2px;
   border-radius:6px; }
+/* An EMPTY seat, which is what the wallet shows before you have paid anyone: a
+   faint hexagon over a short grey bar where the name will go. The band keeps
+   its shape with nobody in it, so a fresh account sees the same frame as a
+   busy one instead of a field floating alone in an empty card. */
+.nq-cc-contact-slot { display:flex; flex-direction:column; align-items:center; gap:9px;
+  width:54px; pointer-events:none; }
+.nq-cc-contact-slot .nq-cc-contact-icon { opacity:.45;
+  color:var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348)); }
+.nq-cc-contact-bar { display:block; width:38px; height:5px; border-radius:3px;
+  background:color-mix(in srgb, var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348)) 9%, transparent); }
 /* A short GREY uppercase section label, which is the one uppercase nimiq-ui
    allows (rule 17) and exactly what the wallet ships here. */
 .nq-cc-eyebrow { margin:46px 0 0; font-size:11px; font-weight:700; text-transform:uppercase;
