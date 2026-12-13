@@ -882,8 +882,17 @@ button.nq-cc-name:focus-visible { outline:2px solid var(--nq-cc-accent, var(--ni
 .nq-cc-row:focus-visible { outline:2px solid var(--nq-cc-accent, var(--nimiq-light-blue, #0582ca)); outline-offset:-2px; }
 .nq-cc-label { font-size:13px; font-weight:600; color:var(--nq-cc-menu-muted, rgba(31,35,72,.6)); white-space:nowrap; }
 .nq-cc-strong { font-size:14px; font-weight:600; color:var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348)); }
-.nq-cc-cashlink-slot { display:block; width:24px; height:24px; flex:none; color:var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348)); }
-.nq-cc-cashlink-slot svg { display:block; width:100%; height:100%; }
+/* One icon column, one label column, across these rows and the EVM wallet rows
+   (.nq-cc-evm-mark): a 28px slot whose left edge and label gap match theirs. The
+   wallet rows sit in a .nq-cc-section, 4px further in, and keep a 12px gap; these
+   rows sit straight in the menu with the row's 8px gap, so the slot carries 4px
+   either side. Glyphs centre in the slot at their own size. */
+.nq-cc-cashlink-slot { display:flex; align-items:center; justify-content:center; width:28px; height:24px;
+  margin:0 4px; flex:none; color:var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348)); }
+.nq-cc-cashlink-slot svg { display:block; width:24px; height:24px; }
+/* The star and the bug are solid, so 16px of ink matches the 17px solid card. */
+.nq-cc-rate .nq-cc-cashlink-slot svg { width:16px; height:16px; }
+.nq-cc-report .nq-cc-cashlink-slot svg { width:17.3px; height:16px; }
 .nq-cc-hexlogo { display:block; width:20px; height:18px; flex:none; }
 .nq-cc-acc { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%;
   padding:7px 10px; border:none; border-radius:6px; background:none; font-family:inherit; text-align:left;
@@ -981,7 +990,8 @@ button.nq-cc-name:focus-visible { outline:2px solid var(--nq-cc-accent, var(--ni
 
 /* Were style attributes in inserted markup, which a style-src without
    'unsafe-inline' drops. Classes carry them now. */
-.nq-cc-wallet-glyph { flex:none; opacity:.85; }
+.nq-cc-wallet-glyph { flex:none; }
+.nq-cc-evm-mark .nq-cc-wallet-glyph { width:17px; height:10.3px; }
 .nq-flag-hex { display:block; overflow:visible; }
 
 /* identity (data-identity): the label is not a rename button */

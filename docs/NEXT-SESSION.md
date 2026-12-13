@@ -49,6 +49,7 @@ page for a while.
 
 | Release | What |
 | --- | --- |
+| v0.39.1 | Menu icon column: `.nq-cc-cashlink-slot` 28px with 4px either side lines up with `.nq-cc-evm-mark`; solid Nimiq star, solid card (evenodd stripe, no mask id), bug 16px. Pin: src/ui/menu-icon-column.test.ts. |
 | v0.39.0 | Send step one: built-in recents row (3 per sender, localStorage) + built-in Cashlink footer via optional `Wallet.createCashlink` (Hub). Follow-ups: a popup-blocked Cashlink is silent; a 'pending' send records a recent before confirm. |
 | v0.38.0 | Fee rule pool row: `pool` 500/500/500 bps, `flat` prints the rate in every column (Andrew 12-03 "Let's do 5%"). |
 | v0.37.0 | Fee rule in `src/fees/` (rule, member read, yield) + `mountFeeTable`. Member level endpoint is Cool's `/api/level/:address` (shape agreed with cool - nimiq 12-03), failure = level 0. Words confirmed by fees - nimiq. |
