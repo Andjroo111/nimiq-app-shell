@@ -362,16 +362,14 @@ export function collectDiagnostics(): string {
 
 const SHEET_STYLE_ID = 'nimiq-shell-report-bug-style';
 
-/** The bug glyph, in the corner's stroke-icon language (the same weight as the
- *  wallet/scan glyphs), sized by .nq-cc-cashlink-slot's 24px box. */
 /** The bug, SOLID.
  *
  *  Andrew, 2026-08-14, with a reference: filled body, one colour. Five rounds
  *  of chasing an outline drawing's leg joins ended here, and the shape is the
  *  reason why. An outline bug is a diagram of a bug and every join in it is a
  *  detail somebody has to get right; a filled one is a silhouette, and a
- *  silhouette has no joins to get wrong. It also survives 24px better, which is
- *  the only size that ships.
+ *  silhouette has no joins to get wrong. It also survives small sizes better:
+ *  the menu row draws it 16px tall, the same ink as the star and the card.
  *
  *  THE SEAM IS NEGATIVE SPACE, not a drawn line. The elytra are two half
  *  ellipses either side of a 0.7 gap, so the split is the background showing

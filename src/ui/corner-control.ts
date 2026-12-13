@@ -1215,8 +1215,17 @@ button.nq-cc-name:focus-visible { outline:2px solid var(--nq-cc-accent, var(--ni
 .nq-cc-row:focus-visible { outline:2px solid var(--nq-cc-accent, var(--nimiq-light-blue, #0582ca)); outline-offset:-2px; }
 .nq-cc-label { font-size:13px; font-weight:600; color:var(--nq-cc-menu-muted, rgba(31,35,72,.6)); white-space:nowrap; }
 .nq-cc-strong { font-size:14px; font-weight:600; color:var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348)); }
-.nq-cc-cashlink-slot { display:block; width:24px; height:24px; flex:none; color:var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348)); }
-.nq-cc-cashlink-slot svg { display:block; width:100%; height:100%; }
+/* One icon column, one label column, across these rows and the EVM wallet rows
+   (.nq-cc-evm-mark): a 28px slot whose left edge and label gap match theirs. The
+   wallet rows sit in a .nq-cc-section, 4px further in, and keep a 12px gap; these
+   rows sit straight in the menu with the row's 8px gap, so the slot carries 4px
+   either side. Glyphs centre in the slot at their own size. */
+.nq-cc-cashlink-slot { display:flex; align-items:center; justify-content:center; width:28px; height:24px;
+  margin:0 4px; flex:none; color:var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348)); }
+.nq-cc-cashlink-slot svg { display:block; width:24px; height:24px; }
+/* The star and the bug are solid, so 16px of ink matches the 17px solid card. */
+.nq-cc-rate .nq-cc-cashlink-slot svg { width:16px; height:16px; }
+.nq-cc-report .nq-cc-cashlink-slot svg { width:17.3px; height:16px; }
 .nq-cc-hexlogo { display:block; width:20px; height:18px; flex:none; }
 .nq-cc-acc { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%;
   padding:7px 10px; border:none; border-radius:6px; background:none; font-family:inherit; text-align:left;
@@ -1314,7 +1323,8 @@ button.nq-cc-name:focus-visible { outline:2px solid var(--nq-cc-accent, var(--ni
 
 /* Were style attributes in inserted markup, which a style-src without
    'unsafe-inline' drops. Classes carry them now. */
-.nq-cc-wallet-glyph { flex:none; opacity:.85; }
+.nq-cc-wallet-glyph { flex:none; }
+.nq-cc-evm-mark .nq-cc-wallet-glyph { width:17px; height:10.3px; }
 .nq-flag-hex { display:block; overflow:visible; }
 
 /* identity (data-identity): the label is not a rename button */
@@ -1361,11 +1371,22 @@ const CARET =
 const PLACEHOLDER_HEX =
   '<svg viewBox="0 -4 64 64" aria-hidden="true"><path opacity=".25" d="M62.3 25.4L49.2 2.6A5.3 5.3 0 0 0 44.6 0H18.4c-1.9 0-3.6 1-4.6 2.6L.7 25.4c-1 1.6-1 3.6 0 5.2l13.1 22.8c1 1.6 2.7 2.6 4.6 2.6h26.2c1.9 0 3.6-1 4.6-2.6l13-22.8c1-1.6 1-3.6.1-5.2z" fill="currentColor"/></svg>';
 
+/** The EVM wallet rows' fallback mark: Nimiq `duotone-credit-card` filled SOLID
+ *  in currentColor, the same family as the solid star and bug in the rows below
+ *  (an outline card beside them read as a second icon set). Its body and bottom
+ *  band are the duotone's shapes verbatim; the viewBox crops to the card.
+ *
+ *  Filled solid, a card is a grey bar, so a magnetic stripe is knocked out where
+ *  Nimiq's own `credit-card` line glyph draws its line. It is a rect SUBPATH
+ *  under evenodd, not a <mask>: this markup lands once per wallet row, and three
+ *  copies of one mask id resolve to whichever comes first in the document, which
+ *  draws nothing once that row is hidden. The duotone's chip cut-out sits wholly
+ *  inside the stripe, so it is left out: under evenodd it would fill back in. */
 const WALLET_ICON =
-  '<svg class="nq-cc-wallet-glyph" width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">' +
-  '<rect x="2" y="5" width="16" height="12" rx="2" stroke="currentColor" stroke-width="1.5"/>' +
-  '<path d="M2 9h16" stroke="currentColor" stroke-width="1.5"/>' +
-  '<circle cx="6" cy="13" r="1" fill="currentColor"/></svg>';
+  '<svg class="nq-cc-wallet-glyph" viewBox="0 5 24 14.545" aria-hidden="true">' +
+  '<path fill="currentColor" fill-rule="evenodd" d="M23.749 5.637c.164.241.251.526.251.818v9.818H0V6.455A1.455 1.455 0 011.442 5h21.104a1.45 1.45 0 011.203.637' +
+  'M0 8.1h24v3.2H0z' +
+  'M0 16.273h24v1.818a1.454 1.454 0 01-1.454 1.454H1.454A1.454 1.454 0 010 18.091z"/></svg>';
 
 // wallet-verbatim arrow (MobileActionBar) — rotated by CSS for up/down
 const ARROW =
