@@ -3,6 +3,12 @@
 Started at v0.35.0. Earlier releases are in the git log (`release:` commits) and in
 docs/NEXT-SESSION.md.
 
+## v0.39.1
+
+| Change | What it does for an app |
+|---|---|
+| One icon column in the menu, solid glyphs (#54) | Rate this app, Report a bug and Switch account line up with the Other chains wallet rows: icon in a 28px column at the same x, label 12px after it. The star is Nimiq `star`, solid; the wallet fallback mark is the solid credit card; the bug draws 16px tall. No app change is needed; a host that patched these icons in its own CSS can drop the patch. |
+
 ## v0.39.0
 
 | Change | What it does for an app |
