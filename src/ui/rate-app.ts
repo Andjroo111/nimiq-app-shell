@@ -413,12 +413,14 @@ export function createRateClient(opts: { app: string; server: string; wallet: Wa
   };
 }
 
-/** The star, outlined, for the menu row. Same stroke weight as the corner's
- *  other line glyphs, round joins, sized by .nq-cc-cashlink-slot's 24px box. */
+/** The rating sheet's own stars (STAR_FILLED); the menu row uses Nimiq `star`. */
 const STAR_PATH = 'M12 2.9l2.72 5.52 6.08.88-4.4 4.29 1.04 6.06L12 16.79l-5.44 2.86 1.04-6.06-4.4-4.29 6.08-.88z';
+/** The menu row's star: Nimiq `star` from nimiq-icons.json, verbatim and SOLID,
+ *  the same family as the solid bug and the solid card beside it. An outline
+ *  star there read as a second icon set. Sized to 16px by the menu CSS. */
 export const STAR_ICON =
-  `<svg viewBox="1.6 1.9 20.8 19.6" aria-hidden="true"><path fill="none" stroke="currentColor" ` +
-  `stroke-width="1.7" stroke-linejoin="round" d="${STAR_PATH}"/></svg>`;
+  '<svg viewBox="0 0 12 12" aria-hidden="true"><path fill="currentColor" ' +
+  'd="M5.886 10.22a.23.23 0 01.227 0l2.875 1.618a1.18 1.18 0 001.385-.153 1.16 1.16 0 00.292-1.339L9.54 7.751a.23.23 0 01.058-.264L11.64 5.67a1.16 1.16 0 00.277-1.272 1.14 1.14 0 00-1.08-.706H8.53a.23.23 0 01-.213-.14L7.076.677 7.063.65a1.195 1.195 0 00-2.14.026L3.68 3.551a.23.23 0 01-.213.14H1.16a1.135 1.135 0 00-1.077.7 1.17 1.17 0 00.294 1.292l2.027 1.804a.23.23 0 01.058.264l-1.13 2.598a1.16 1.16 0 00.29 1.34 1.18 1.18 0 001.391.152z"/></svg>';
 const STAR_FILLED = `<svg viewBox="2.2 2.5 19.6 18.2" aria-hidden="true"><path fill="currentColor" d="${STAR_PATH}"/></svg>`;
 const UP_TRIANGLE = '<svg viewBox="0 0 12 10" aria-hidden="true"><path fill="currentColor" d="M6 0 12 10H0z"/></svg>';
 
