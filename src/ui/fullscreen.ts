@@ -243,6 +243,6 @@ export function askPayFullscreen(
     });
     doc.addEventListener('keydown', onKey);
     doc.body.appendChild(scrim);
-    (scrim.querySelector('[data-answer="yes"]') as HTMLButtonElement | null)?.focus();
+    (scrim.querySelector('[data-answer="yes"]') as HTMLButtonElement | null)?.focus({ preventScroll: true });
   });
 }

@@ -36,6 +36,8 @@ describe('SHEET_FRAME_CSS', () => {
     expect(SHEET_FRAME_CSS).toContain('border-radius:10px 10px 0 0');
     // Full width up to 420px, then centred: 0 side gap at 390, 5px at 430, 10px at 440
     expect(SHEET_FRAME_CSS).toContain('width:100%; max-width:420px;');
+    // fields stay inside the card on hosts without a border-box reset
+    expect(SHEET_FRAME_CSS).toContain('.nq-sheet-card *, .nq-sheet-card *::before, .nq-sheet-card *::after { box-sizing:border-box; }');
     expect(SHEET_FRAME_CSS).toContain('max-height:96%');
     expect(SHEET_FRAME_CSS).toContain('overscroll-behavior:contain');
     expect(SHEET_FRAME_CSS).toContain('env(safe-area-inset-bottom');
@@ -49,7 +51,9 @@ describe('SHEET_FRAME_CSS', () => {
     expect(SHEET_FRAME_CSS).toContain('font-weight:700');
     expect(SHEET_FRAME_CSS).toContain('padding-inline:40px');
     // Close button: 44px hit area at top/right 6px -> 24px disc at 16px from top and right, ink at 20%
-    expect(SHEET_FRAME_CSS).toContain('top:6px; right:6px');
+    // sticky, so a long sheet never scrolls it away
+    expect(SHEET_FRAME_CSS).toContain('position:sticky; top:-18px');
+    expect(SHEET_FRAME_CSS).toContain('margin:-18px -14px -26px 0');
     expect(SHEET_FRAME_CSS).toContain('width:44px; height:44px');
     expect(SHEET_FRAME_CSS).toContain('width:24px; height:24px');
     expect(SHEET_FRAME_CSS).toContain('20%, transparent');
@@ -60,6 +64,26 @@ describe('SHEET_FRAME_CSS', () => {
     expect(SHEET_FRAME_CSS).toContain('@media (prefers-reduced-motion:reduce)');
     expect(SHEET_FRAME_CSS).toContain('animation-name:nq-sheet-fade-in');
   });
+});
+
+test('opening a sheet never scrolls it past its title', async () => {
+  const { w, doc, i18n } = makeEnv();
+  const proto = (w as unknown as { HTMLElement: { prototype: HTMLElement } }).HTMLElement.prototype;
+  const had = Object.getOwnPropertyDescriptor(proto, 'focus')!;
+  const seen: string[] = [];
+  Object.defineProperty(proto, 'focus', { configurable: true, value: (o?: FocusOptions) => { seen.push(JSON.stringify(o ?? null)); } });
+  try {
+    const p = confirmHotTopUp(doc, i18n, { amount: '5 NIM', app: 'Hashmark', asset: 'NIM', check: checkTopUp(0n, 5n, null) });
+    (doc.querySelector('.nq-sheet-close') as HTMLButtonElement).click();
+    await p;
+    const q = askPayFullscreen(doc, i18n);
+    (doc.querySelector('.nq-sheet-close') as HTMLButtonElement).click();
+    await q;
+    openReportBugSheet(doc, i18n, { endpoint: '/api/feedback' });
+  } finally {
+    Object.defineProperty(proto, 'focus', had);
+  }
+  expect(seen).toEqual(Array(3).fill('{"preventScroll":true}'));
 });
 
 describe('close button and shared frame markup on report-a-bug', () => {

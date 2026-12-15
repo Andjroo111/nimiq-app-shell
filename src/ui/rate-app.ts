@@ -786,5 +786,5 @@ export function openRateAppSheet(
   setKind('review');
   paintStars();
   renderFoot();
-  textEl.focus();
+  textEl.focus({ preventScroll: true });
 }

@@ -102,6 +102,6 @@ export function confirmHotTopUp(doc: Document, i18n: I18n, opts: HotWarningOptio
     doc.addEventListener('keydown', onKey);
     wireSheetClose(scrim, () => done(false));
     (scrim.querySelector('#nq-hot-cancel') as HTMLButtonElement).addEventListener('click', () => done(false));
-    (over ? (scrim.querySelector('#nq-hot-cancel') as HTMLButtonElement) : go).focus();
+    (over ? (scrim.querySelector('#nq-hot-cancel') as HTMLButtonElement) : go).focus({ preventScroll: true });
   });
 }

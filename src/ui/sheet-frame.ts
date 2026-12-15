@@ -71,7 +71,11 @@ export const SHEET_FRAME_CSS = `
 .nq-sheet-title { box-sizing:border-box; margin:0 0 16px; padding-inline:40px;
   text-align:center; font-size:22px; font-weight:700; line-height:1.25; }
 .nq-sheet-head .nq-sheet-title { margin:0; padding-inline:0; }
-.nq-sheet-close { box-sizing:border-box; position:absolute; top:6px; right:6px; z-index:1;
+/* Sticky, so it stays in reach when a long sheet scrolls. Sticky counts from inside
+   the 24px padding, so -18px is 6px from the edge. The margins put it 6px
+   from the top right corner and take its height back out of the flow. */
+.nq-sheet-close { box-sizing:border-box; position:sticky; top:-18px; z-index:1;
+  float:right; margin:-18px -14px -26px 0;
   width:44px; height:44px; padding:0; border:none; border-radius:50%; background:none;
   display:inline-flex; align-items:center; justify-content:center; cursor:pointer;
   color:color-mix(in srgb, var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348)) 20%, transparent);
@@ -80,11 +84,12 @@ export const SHEET_FRAME_CSS = `
   color:color-mix(in srgb, var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348)) 35%, transparent); }
 .nq-sheet-close:focus-visible {
   outline:2px solid var(--nq-cc-accent, var(--nimiq-light-blue, #0582ca)); outline-offset:-6px; }
-.nq-sheet-close-icon { display:block; width:24px; height:24px; }
+.nq-sheet-close-icon { display:block; width:24px; height:24px; border-radius:50%; background:var(--nq-cc-menu-bg, #fff); }
 @media (min-width:769px) {
   .nq-sheet-scrim { align-items:center; padding:16px; }
   .nq-sheet-card { width:420px; max-width:100%; padding:24px; border-radius:10px;
     animation-name:nq-sheet-pop-in; }
+  .nq-sheet-close { margin-right:-18px; }
 }
 @media (prefers-reduced-motion:reduce) {
   .nq-sheet-card { animation-name:nq-sheet-fade-in; }

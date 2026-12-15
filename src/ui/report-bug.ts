@@ -540,7 +540,7 @@ export function openReportBugSheet(
   // pointerdown, NOT click: iOS Safari doesn't fire click on a bare backdrop.
   scrim.addEventListener('pointerdown', (e) => { if (e.target === scrim) close(); });
   doc.addEventListener('keydown', onKey);
-  summaryEl.focus();
+  summaryEl.focus({ preventScroll: true });
 
   // Editing anything clears the complaint. Leaving "give it a summary of at
   // least 5 characters" under a summary that now has forty of them reads as the
