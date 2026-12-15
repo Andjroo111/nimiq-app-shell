@@ -101,6 +101,8 @@ export {
   type ShellTx,
   type ShellTxAccountType,
   type NimHistoryPage,
+  type NimHistoryServedPage,
+  type NimHistoryPageOptions,
   type HistoryFetchOptions,
   type NimHistoryReaderOptions,
   type TxMonthGroup,

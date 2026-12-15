@@ -379,12 +379,12 @@ describe('createNimHistoryPageReader', () => {
     expect(page1.lastRawHash).toBe(LIVE_OUT.hash);
 
     // Page 2 with compact lowercase address still sticks to node b (no request to a)
-    const page2 = await readPage(ME.replace(/\s+/g, '').toLowerCase(), { max: 20, startAt: page1.lastRawHash });
+    const page2 = await readPage(ME.replace(/\s+/g, '').toLowerCase(), { max: 20, after: page1 });
     expect(page2.rows.map((r) => r.hash)).toEqual([LIVE_IN.hash]);
 
     // Page 3: node b fails -> must throw, must NOT fall over to a or c
     failNodeB = true;
-    await expect(readPage(ME, { max: 20, startAt: page2.lastRawHash })).rejects.toThrow(/500/);
+    await expect(readPage(ME, { max: 20, after: page2 })).rejects.toThrow(/500/);
 
     expect(calls).toEqual([
       { url: 'https://a.example', startAt: null },
@@ -394,55 +394,28 @@ describe('createNimHistoryPageReader', () => {
     ]);
   });
 
-  test('tracks pinned nodes independently per address and allows failover again on a new first page', async () => {
-    const calls: { url: string; address: string; startAt: unknown }[] = [];
-    let aFailsForMe = true;
-
-    const readPage = createNimHistoryPageReader({
-      rpc: ['https://a.example', 'https://b.example'],
-      fetchImpl: (async (url: string, init: RequestInit) => {
-        const [address, , startAt] = JSON.parse(String(init.body)).params as [string, number, string | null];
-        calls.push({ url, address, startAt });
-        if (url === 'https://a.example' && address === ME && aFailsForMe) {
-          return { ok: false, status: 502, json: async () => ({}) } as Response;
-        }
-        const row = address === ME ? LIVE_IN : { ...LIVE_IN, from: ME, to: OTHER };
-        return { ok: true, status: 200, json: async () => ({ result: { data: [row] } }) } as Response;
-      }) as unknown as typeof fetch,
-    });
-
-    await readPage(ME, { max: 5 }); // ME -> pinned to b
-    await readPage(OTHER, { max: 5 }); // OTHER -> pinned to a
-    await readPage(ME, { max: 5, startAt: LIVE_IN.hash }); // ME cursor -> b
-    await readPage(OTHER, { max: 5, startAt: LIVE_IN.hash }); // OTHER cursor -> a
-
-    // New first page for ME when node a is healthy again re-pins ME to a
-    aFailsForMe = false;
-    await readPage(ME, { max: 5 });
-    await readPage(ME, { max: 5, startAt: LIVE_IN.hash });
-
-    expect(calls).toEqual([
-      { url: 'https://a.example', address: ME, startAt: null },
-      { url: 'https://b.example', address: ME, startAt: null },
-      { url: 'https://a.example', address: OTHER, startAt: null },
-      { url: 'https://b.example', address: ME, startAt: LIVE_IN.hash },
-      { url: 'https://a.example', address: OTHER, startAt: LIVE_IN.hash },
-      { url: 'https://a.example', address: ME, startAt: null },
-      { url: 'https://a.example', address: ME, startAt: LIVE_IN.hash },
-    ]);
-  });
-
-  test('cold cursor call tries only the first node and does not fail over', async () => {
-    const urls: string[] = [];
-    const readPage = createNimHistoryPageReader({
-      rpc: ['https://a.example', 'https://b.example'],
-      fetchImpl: (async (url: string) => {
-        urls.push(url);
-        return { ok: false, status: 503, json: async () => ({}) } as Response;
-      }) as unknown as typeof fetch,
-    });
-    await expect(readPage(ME, { max: 5, startAt: LIVE_OUT.hash })).rejects.toThrow(/503/);
-    expect(urls).toEqual(['https://a.example']);
+  test('overlapping reads and a fresh reader keep to the node that served their page', async () => {
+    // Node a is down for the first read, then back, and does not know b's cursor.
+    let aDown = true;
+    const full = [LIVE_OUT, LIVE_IN];
+    const make = () =>
+      createNimHistoryPageReader({
+        rpc: ['https://a.example', 'https://b.example'],
+        fetchImpl: (async (url: string, init: RequestInit) => {
+          const startAt = JSON.parse(String(init.body)).params[2] as string | null;
+          if (url === 'https://a.example' && aDown) return { ok: false, status: 502, json: async () => ({}) } as Response;
+          const data = startAt === null ? [full[0]] : url === 'https://b.example' ? [full[1]] : [];
+          return { ok: true, status: 200, json: async () => ({ result: { data } }) } as Response;
+        }) as unknown as typeof fetch,
+      });
+    const read = make();
+    const first = await read(ME, { max: 1 });
+    expect(first.node).toBe('https://b.example');
+    aDown = false;
+    expect((await read(ME, { max: 1 })).node).toBe('https://a.example');
+    expect((await read(ME, { max: 1, after: first })).rawCount).toBe(1);
+    const saved = JSON.parse(JSON.stringify(first));
+    expect((await make()(ME, { max: 1, after: saved })).rawCount).toBe(1);
   });
 
   test('HTTP 429 throws an Error with "429" in message and numeric status 429', async () => {
@@ -478,7 +451,7 @@ describe('createNimHistoryPageReader', () => {
     const p1 = await readCursor(ME, { max: 5 });
     let cursorErr: unknown;
     try {
-      await readCursor(ME, { max: 5, startAt: p1.lastRawHash });
+      await readCursor(ME, { max: 5, after: p1 });
     } catch (e) {
       cursorErr = e;
     }
@@ -553,7 +526,7 @@ describe('createNimHistoryReader backwards compatibility and exports', () => {
   });
 });
 
-test('page reader: a damaged cursor throws, it never reads the first page again', async () => {
+test('page reader: what it cannot page from throws before any request', async () => {
   let calls = 0;
   const read = createNimHistoryPageReader({
     rpc: 'https://one.test',
@@ -562,8 +535,17 @@ test('page reader: a damaged cursor throws, it never reads the first page again'
       return new Response(JSON.stringify({ result: { data: [] } }), { status: 200 });
     }) as unknown as typeof fetch,
   });
-  const owner = 'NQ07 0000 0000 0000 0000 0000 0000 0000 0000';
-  await expect(read(owner, { max: 10, startAt: 'ab12' })).rejects.toThrow(/startAt/);
+  const node = 'https://one.test';
+  for (const lastRawHash of [null, '', 'ab12'])
+    await expect(read(ME, { max: 10, after: { node, lastRawHash } })).rejects.toThrow(/no page after/);
+  await expect(read(ME, { max: 10, after: { node: 'https://x.test', lastRawHash: LIVE_IN.hash } })).rejects.toThrow(/node list/);
+  await expect(read(ME, { max: 10, startAt: LIVE_IN.hash } as never)).rejects.toThrow(/after/);
+  for (const max of [0, 501, 1000, 1.5, Number.NaN]) await expect(read(ME, { max })).rejects.toThrow(/1 to 500/);
   expect(calls).toBe(0);
-  expect((await read(owner, { max: 10 })).rawCount).toBe(0);
+  expect((await read(ME, { max: 500 })).rawCount).toBe(0);
+});
+
+test('an empty string in the node list is skipped over as before, not refused', () => {
+  expect(() => createNimHistoryReader({ rpc: ['', 'https://one.test'] })).not.toThrow();
+  expect(() => createNimHistoryReader({ rpc: [] })).toThrow(/no rpc url/);
 });

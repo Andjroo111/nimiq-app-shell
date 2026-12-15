@@ -7,7 +7,7 @@ docs/NEXT-SESSION.md.
 
 | Change | What it does for an app |
 |---|---|
-| Transaction page counts (`parseNimTransactionPage`, `createNimHistoryPageReader`) | Returns `{ rows, rawCount, droppedCount, harmlessCount, lastRawHash }` so an app can tell a complete history from a partial one and advance cursors past dropped tail rows. Cursor reads (`startAt`) stay on the node that served the previous page for that address instead of failing over mid-read. HTTP errors carry a numeric `status` property (`NimHistoryHttpError`), so 429 rate limits are recognisable. `parseNimTransactions` and `createNimHistoryReader` keep their existing behaviour. |
+| Transaction page counts (`parseNimTransactionPage`, `createNimHistoryPageReader`) | Returns `{ rows, rawCount, droppedCount, harmlessCount, lastRawHash }` so an app can tell a complete history from a partial one and advance cursors past dropped tail rows. The page reader names the node that served a page; pass that page back as `after` and the same node answers. It throws on a page with no valid last hash and on a `max` outside 1 to 500. HTTP errors carry a numeric `status` property (`NimHistoryHttpError`), so 429 rate limits are recognisable. `parseNimTransactions` and `createNimHistoryReader` keep their existing behaviour. |
 | Account types on `ShellTx` (`senderType`, `recipientType`) | Optional fields decoded from `fromType` and `toType` (0 to 3 or `basic`, `vesting`, `htlc`, `staking`). Unknown values stay undefined and never drop a row. |
 
 ## v0.40.0

@@ -68,7 +68,26 @@ export interface NimHistoryPage {
   rawCount: number;
   droppedCount: number;
   harmlessCount: number;
+  /** Hash of the page's last raw row, read even when that row was dropped. Null
+   *  on an empty page, or when that row has no valid hash: there is no next page
+   *  to ask for, and the read is not complete. */
   lastRawHash: string | null;
+}
+
+/** A page with the node that served it. Hand the whole page back as `after` to
+ *  read the next one: the same node answers, so two reads of one address never
+ *  mix, and a cursor never reaches a node that does not know it (a public node
+ *  answers an unknown cursor with success and no rows, which looks like the end). */
+export interface NimHistoryServedPage extends NimHistoryPage {
+  node: string;
+}
+
+export interface NimHistoryPageOptions {
+  /** Rows wanted, a whole number from 1 to 500. Anything else throws, so
+   *  `rawCount < max` always means a short page and never a silent cut. */
+  max: number;
+  /** The previous page, for the next (older) one. Absent for the newest page. */
+  after?: Pick<NimHistoryServedPage, 'node' | 'lastRawHash'> | null;
 }
 
 /** Non-2xx HTTP response from a history RPC node, carrying its numeric status
@@ -274,15 +293,13 @@ export function parseNimTransactions(body: unknown, owner: string): ShellTx[] {
 
 interface HistoryTransport {
   readonly urls: readonly string[];
-  readonly firstUrl: string;
   readOne(url: string, address: string, max: number, startAt: string | null): Promise<NimHistoryPage>;
 }
 
 function createHistoryTransport(options: NimHistoryReaderOptions): HistoryTransport {
   const urls: readonly string[] =
     options.rpc === undefined ? RPC_ENDPOINTS.main : typeof options.rpc === 'string' ? [options.rpc] : options.rpc;
-  const firstUrl = urls[0];
-  if (!firstUrl) throw new Error('nim history: no rpc url');
+  if (urls.length === 0) throw new Error('nim history: no rpc url');
   const t0 = options.timeoutMs ?? 8000;
   const timeoutMs = Number.isFinite(t0) ? Math.min(Math.max(1, t0), 2_147_483_647) : 8000;
   const doFetch = options.fetchImpl ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
@@ -312,7 +329,7 @@ function createHistoryTransport(options: NimHistoryReaderOptions): HistoryTransp
     }
   };
 
-  return { urls, firstUrl, readOne };
+  return { urls, readOne };
 }
 
 function normalizeFetchOpts(opts: HistoryFetchOptions): { max: number; startAt: string | null } {
@@ -343,33 +360,30 @@ export function createNimHistoryReader(
   };
 }
 
-/** Build a page-counting reader over a public Nimiq RPC. Only a first page
- *  (startAt null) may fail over across nodes; cursor pages stay on the node
- *  that served the previous page for that address and throw if it fails. */
+/** Build a page-counting reader over a public Nimiq RPC. Only the newest page
+ *  may fail over across nodes; a later page goes to the node that served the
+ *  page before it and throws if that node fails. The reader keeps no state. */
 export function createNimHistoryPageReader(
   options: NimHistoryReaderOptions = {},
-): (address: string, opts: HistoryFetchOptions) => Promise<NimHistoryPage> {
-  const { urls, firstUrl, readOne } = createHistoryTransport(options);
-  const pinnedByAddress = new Map<string, string>();
+): (address: string, opts: NimHistoryPageOptions) => Promise<NimHistoryServedPage> {
+  const { urls, readOne } = createHistoryTransport(options);
 
-  return async function fetchHistoryPage(address: string, opts: HistoryFetchOptions): Promise<NimHistoryPage> {
-    const { max, startAt } = normalizeFetchOpts(opts);
-    // Reading the first page again instead would count its rows twice.
-    if (opts.startAt && startAt === null) throw new Error('nim history: startAt is not a transaction hash');
-    const key = compact(address);
+  return async function fetchHistoryPage(address: string, opts: NimHistoryPageOptions): Promise<NimHistoryServedPage> {
+    const { max, after } = opts;
+    if (!Number.isInteger(max) || max < 1 || max > 500) throw new Error('nim history: max must be 1 to 500');
+    if ('startAt' in opts) throw new Error('nim history: pass the previous page as after, not startAt');
     const addr = spaced(address);
-    if (startAt !== null) {
-      const url = pinnedByAddress.get(key) ?? firstUrl;
-      const page = await readOne(url, addr, max, startAt);
-      pinnedByAddress.set(key, url);
-      return page;
+    if (after) {
+      // Reading the newest page again instead would count its rows twice.
+      const startAt = after.lastRawHash;
+      if (typeof startAt !== 'string' || !HASH.test(startAt)) throw new Error('nim history: no page after this one');
+      if (!urls.includes(after.node)) throw new Error('nim history: that page came from another node list');
+      return { ...(await readOne(after.node, addr, max, startAt.toLowerCase())), node: after.node };
     }
     let last: unknown = null;
     for (const url of urls) {
       try {
-        const page = await readOne(url, addr, max, null);
-        pinnedByAddress.set(key, url);
-        return page;
+        return { ...(await readOne(url, addr, max, null)), node: url };
       } catch (e) {
         last = e;
       }
