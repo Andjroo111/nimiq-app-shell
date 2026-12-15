@@ -165,4 +165,6 @@ export default {
   'shell.hotOver': 'Bu, {cap} limitini aşıyor.',
   'shell.hotGo': 'Para ekle',
   'shell.hotCancel': 'İptal',
+  'shell.holdConfirm': 'Onaylamak için basılı tut',
+  'shell.holdKeep': 'Basılı tutmaya devam et…',
 } as const;

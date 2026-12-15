@@ -165,4 +165,6 @@ export default {
   'shell.hotOver': '这超过了你 {cap} 的上限。',
   'shell.hotGo': '添加资金',
   'shell.hotCancel': '取消',
+  'shell.holdConfirm': '长按确认',
+  'shell.holdKeep': '继续按住…',
 } as const;

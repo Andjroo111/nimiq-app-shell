@@ -162,4 +162,6 @@ export default {
   'shell.hotOver': 'Khoản này vượt hạn mức {cap} của bạn.',
   'shell.hotGo': 'Nạp tiền',
   'shell.hotCancel': 'Hủy',
+  'shell.holdConfirm': 'Nhấn giữ để xác nhận',
+  'shell.holdKeep': 'Tiếp tục giữ…',
 } as const;

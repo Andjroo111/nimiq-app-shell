@@ -162,4 +162,6 @@ export default {
   'shell.hotOver': 'Ini melewati batasmu sebesar {cap}.',
   'shell.hotGo': 'Tambah dana',
   'shell.hotCancel': 'Batal',
+  'shell.holdConfirm': 'Tekan lama untuk konfirmasi',
+  'shell.holdKeep': 'Terus tekan…',
 } as const;

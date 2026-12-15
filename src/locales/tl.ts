@@ -165,4 +165,6 @@ export default {
   'shell.hotOver': 'Lampas ito sa limitasyon mong {cap}.',
   'shell.hotGo': 'Magdagdag ng pondo',
   'shell.hotCancel': 'Kanselahin',
+  'shell.holdConfirm': 'Pindutin nang matagal para kumpirmahin',
+  'shell.holdKeep': 'Patuloy na pindutin…',
 } as const;

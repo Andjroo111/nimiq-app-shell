@@ -44,6 +44,8 @@ describe('shell locales', () => {
       'shell.hotOver',
       'shell.hotGo',
       'shell.hotCancel',
+      'shell.holdConfirm',
+      'shell.holdKeep',
     ] as const;
     for (const [lang, messages] of Object.entries(shellLocales)) {
       const m = messages as Record<string, string>;

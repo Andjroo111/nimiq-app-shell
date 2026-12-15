@@ -11,6 +11,7 @@ import type { I18n } from '../i18n';
 import { ensureSheetStyles, escapeHtml, SHEET_INK } from '../ui/report-bug';
 import { applyTheme, type ShellTheme } from '../ui/theme';
 import { injectStyle, type StyleInjection } from '../ui/style-inject';
+import { mountLongPress } from '../ui/long-press';
 import type { TopUpCheck } from './cap';
 
 const HOT_STYLE_ID = 'nimiq-shell-hot-wallet-style';
@@ -47,13 +48,13 @@ export const HOT_WARNING_CSS = `
 .nq-hot-limit.nq-hot-over { color:var(--nq-cc-danger, #d94432); }
 .nq-hot-go, .nq-hot-cancel { display:block; width:100%; min-height:48px; padding:12px; border-radius:500px;
   cursor:pointer; font-family:inherit; font-size:17px; font-weight:700; }
-.nq-hot-go { border:none; background:var(--nq-cc-connect-bg, var(--nimiq-blue, #1f2348)); color:var(--nq-cc-connect-fg, #fff); }
+.nq-hot-go { min-height:60px; padding:0; border:none; background:var(--nq-cc-connect-bg, var(--nimiq-blue, #1f2348)); color:var(--nq-cc-connect-fg, #fff); }
 .nq-hot-go[disabled] { opacity:.45; cursor:default; }
 .nq-hot-cancel { margin-top:8px; border:none; background:none; color:var(--nq-cc-menu-muted, rgba(31,35,72,.6)); }
 .nq-hot-go:focus-visible, .nq-hot-cancel:focus-visible { outline:2px solid var(--nq-cc-accent, var(--nimiq-light-blue, #0582ca)); outline-offset:2px; }
 `;
 
-/** Show the warning. Resolves true only when the player taps Add funds on a
+/** Show the warning. Resolves true only when the player holds Add funds on a
  *  top-up within their cap (or with no cap set). Backdrop, Escape and Cancel
  *  resolve false. Only one sheet at a time; a second call while one is open
  *  resolves false. */
@@ -84,8 +85,20 @@ export function confirmHotTopUp(doc: Document, i18n: I18n, opts: HotWarningOptio
   doc.body.appendChild(scrim);
 
   return new Promise<boolean>((resolve) => {
+    let settled = false;
+    const go = scrim.querySelector('#nq-hot-go') as HTMLButtonElement;
+    const longPress = mountLongPress(go, {
+      label: i18n.t('shell.hotGo'),
+      subline: over ? undefined : i18n.t('shell.holdConfirm'),
+      keepPressing: i18n.t('shell.holdKeep'),
+      onLongPress: () => { if (!over) done(true); },
+      style: opts.style,
+    });
     const onKey = (e: KeyboardEvent): void => { if (e.key === 'Escape') done(false); };
     function done(ok: boolean): void {
+      if (settled) return;
+      settled = true;
+      longPress.destroy();
       doc.removeEventListener('keydown', onKey);
       scrim.remove();
       resolve(ok);
@@ -93,8 +106,6 @@ export function confirmHotTopUp(doc: Document, i18n: I18n, opts: HotWarningOptio
     scrim.addEventListener('pointerdown', (e) => { if (e.target === scrim) done(false); });
     doc.addEventListener('keydown', onKey);
     (scrim.querySelector('#nq-hot-cancel') as HTMLButtonElement).addEventListener('click', () => done(false));
-    const go = scrim.querySelector('#nq-hot-go') as HTMLButtonElement;
-    go.addEventListener('click', () => { if (!over) done(true); });
     (over ? (scrim.querySelector('#nq-hot-cancel') as HTMLButtonElement) : go).focus();
   });
 }

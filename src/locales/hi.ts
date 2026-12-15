@@ -162,4 +162,6 @@ export default {
   'shell.hotOver': 'यह आपकी {cap} की सीमा से ज़्यादा है।',
   'shell.hotGo': 'फंड जोड़ें',
   'shell.hotCancel': 'रद्द करें',
+  'shell.holdConfirm': 'पुष्टि के लिए दबाए रखें',
+  'shell.holdKeep': 'दबाए रखें…',
 } as const;

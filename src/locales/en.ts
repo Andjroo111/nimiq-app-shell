@@ -162,4 +162,6 @@ export default {
   'shell.hotOver': 'This passes your limit of {cap}.',
   'shell.hotGo': 'Add funds',
   'shell.hotCancel': 'Cancel',
+  'shell.holdConfirm': 'Long press to confirm',
+  'shell.holdKeep': 'Keep pressing…',
 } as const;

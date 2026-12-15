@@ -162,4 +162,6 @@ export default {
   'shell.hotOver': '{cap} 한도를 넘습니다.',
   'shell.hotGo': '자금 추가',
   'shell.hotCancel': '취소',
+  'shell.holdConfirm': '길게 눌러 확인',
+  'shell.holdKeep': '계속 누르세요…',
 } as const;

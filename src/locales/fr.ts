@@ -161,4 +161,6 @@ export default {
   'shell.hotOver': 'Cela dépasse ta limite de {cap}.',
   'shell.hotGo': 'Ajouter des fonds',
   'shell.hotCancel': 'Annuler',
+  'shell.holdConfirm': 'Appui long pour confirmer',
+  'shell.holdKeep': 'Maintiens appuyé…',
 } as const;

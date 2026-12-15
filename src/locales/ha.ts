@@ -162,4 +162,6 @@ export default {
   'shell.hotOver': 'Wannan ya wuce iyakarka ta {cap}.',
   'shell.hotGo': 'Ƙara kuɗi',
   'shell.hotCancel': 'Soke',
+  'shell.holdConfirm': 'Danna ka riƙe don tabbatarwa',
+  'shell.holdKeep': 'Ci gaba da dannawa…',
 } as const;
