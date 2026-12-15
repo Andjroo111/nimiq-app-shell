@@ -3,7 +3,7 @@
 Started at v0.35.0. Earlier releases are in the git log (`release:` commits) and in
 docs/NEXT-SESSION.md.
 
-## Unreleased
+## v0.41.0
 
 | Change | What it does for an app |
 |---|---|

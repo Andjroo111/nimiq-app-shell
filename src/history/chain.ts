@@ -69,8 +69,8 @@ export interface NimHistoryPage {
   droppedCount: number;
   harmlessCount: number;
   /** Hash of the page's last raw row, read even when that row was dropped. Null
-   *  on an empty page, or when that row has no valid hash: there is no next page
-   *  to ask for, and the read is not complete. */
+   *  on an empty page (the normal end), or when that row has no valid hash: then
+   *  there is no next page to ask for and the read is not complete. */
   lastRawHash: string | null;
 }
 
@@ -86,7 +86,8 @@ export interface NimHistoryPageOptions {
   /** Rows wanted, a whole number from 1 to 500. Anything else throws, so
    *  `rawCount < max` always means a short page and never a silent cut. */
   max: number;
-  /** The previous page, for the next (older) one. Absent for the newest page. */
+  /** The previous page of the SAME address, for the next (older) one. Absent for
+   *  the newest page. A page does not record its address: keep pages per address. */
   after?: Pick<NimHistoryServedPage, 'node' | 'lastRawHash'> | null;
 }
 
