@@ -217,6 +217,13 @@ describe('mountLongPress', () => {
     clock.advance(3000);
     expect(fired()).toBe(0);
 
+    // Window loses focus mid-hold (another app, a system prompt)
+    button.dispatchEvent(new w.PointerEvent('pointerdown', { button: 0 }) as unknown as Event);
+    clock.advance(2000);
+    w.dispatchEvent(new w.Event('blur'));
+    expect(button.classList.contains('nq-lp-pressed')).toBe(false);
+    expect(clock.pendingCount()).toBe(0);
+
     // Page hidden mid-hold
     button.dispatchEvent(new w.PointerEvent('pointerdown', { button: 0 }) as unknown as Event);
     clock.advance(2000);
@@ -269,6 +276,11 @@ describe('mountLongPress', () => {
     expect(LONG_PRESS_CSS).not.toMatch(/\drem\b/);
     expect(LONG_PRESS_CSS).toContain('mix-blend-mode: lighten');
     expect(LONG_PRESS_CSS).toContain('mix-blend-mode: difference');
+    // Nimiq's fill: from the centre, over the hold time, easing out; quick on release
+    const fill = LONG_PRESS_CSS.match(/\.nq-lp-indicator \{[^}]*\}/)![0];
+    expect(fill).not.toMatch(/\n\s*left:/);
+    expect(fill).toContain('transition: width var(--nq-lp-release-time) ease-out');
+    expect(LONG_PRESS_CSS).toMatch(/\.nq-lp-pressed \.nq-lp-indicator \{[^}]*transition-duration: var\(--nq-lp-duration\)/);
 
     const noStyle = setup({ subline: undefined, style: { injectStyles: false } });
     expect(noStyle.doc.querySelector('#nimiq-shell-long-press-style')).toBeNull();

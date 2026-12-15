@@ -183,6 +183,13 @@ describe('hot wallet top-up warning', () => {
     expect(await s).toBe(false);
   });
 
+  test('an invalid amount never opens the sheet; a limit without its text is a caller error', async () => {
+    const { doc, i18n, $ } = setup();
+    expect(await confirmHotTopUp(doc, i18n, { amount: '0 NIM', app: 'Hashmark', asset: 'NIM', check: checkTopUp(0n, 0n, null) })).toBe(false);
+    expect(() => confirmHotTopUp(doc, i18n, { amount: '95 NIM', app: 'Hashmark', asset: 'NIM', check: checkTopUp(10n, 95n, cap) })).toThrow('cap');
+    expect($('#nq-hot-scrim')).toBeNull();
+  });
+
   test('amount, app, and asset are text, never markup', async () => {
     const { doc, i18n, $ } = setup();
     const xss = '<img src=x onerror=alert(1)>';

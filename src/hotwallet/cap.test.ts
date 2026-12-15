@@ -31,16 +31,18 @@ describe('hot wallet cap store', () => {
     expect(hotCapKey('casino', 'nq07 aa', 'nim')).toBe('nq-shell:hotcap:casino:NQ07AA:NIM');
   });
 
-  test('a corrupt or hostile record reads as no cap, never as a number', () => {
+  test('a damaged record locks the wallet at 0, never reads as no limit', () => {
     const s = mem();
-    for (const bad of ['{', '{"u":-5,"a":"NIM"}', '{"u":"1e9","a":"NIM"}', '{"u":"12"}', '"x"', 'null']) {
+    for (const bad of ['{', '{"u":-5,"a":"NIM"}', '{"u":"1e9","a":"NIM"}', '{"u":"12"}', '{"u":100,"a":"NIM"}', '"x"', 'null', '']) {
       s.setItem(hotCapKey('casino', A, 'NIM'), bad);
-      expect(readHotCap('casino', A, 'NIM', s)).toBeNull();
+      expect(readHotCap('casino', A, 'NIM', s)?.units).toBe(0n);
+      expect(checkTopUp(0n, 1n, readHotCap('casino', A, 'NIM', s)).kind).toBe('over');
     }
   });
 
-  test('storage that throws: read is none, write reports failure, nothing throws', () => {
-    expect(readHotCap('casino', A, 'NIM', throwing)).toBeNull();
+  test('storage that throws: read is a 0 limit, write reports failure, nothing throws', () => {
+    expect(readHotCap('casino', A, 'NIM', throwing)?.units).toBe(0n);
+    expect(readHotCap('casino', A, 'NIM', null)?.units).toBe(0n);
     expect(writeHotCap('casino', A, 'NIM', 1n, throwing)).toBe(false);
     expect(clearHotCap('casino', A, 'NIM', throwing)).toBe(false);
     expect(writeHotCap('casino', A, 'NIM', 1n, null)).toBe(false);
@@ -69,8 +71,10 @@ describe('top-up check', () => {
     expect(maxTopUp(30n, cap)).toBe(70n);
     expect(maxTopUp(150n, cap)).toBe(0n);
   });
-  test('negative inputs cannot open room under the cap', () => {
+  test('zero and negative amounts are invalid, capped or not', () => {
+    for (const amount of [0n, -1n]) for (const c of [cap, null]) expect(checkTopUp(10n, amount, c)).toEqual({ kind: 'invalid', after: 10n });
+  });
+  test('a negative balance cannot open room under the cap', () => {
     expect(checkTopUp(-500n, 120n, cap).kind).toBe('over');
-    expect(checkTopUp(90n, -500n, cap)).toEqual({ kind: 'within', after: 90n, cap, room: 10n });
   });
 });
