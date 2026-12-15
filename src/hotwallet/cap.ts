@@ -19,6 +19,7 @@
 //     new one. A write that fails is reported, so the app can say so.
 
 import type { StorageLike } from '../wallet/pending-tx';
+import { dropDamagedPending } from './pending-top-up';
 
 export const HOT_CAP_PREFIX = 'nq-shell:hotcap:';
 
@@ -45,7 +46,7 @@ export function hotCapKey(app: string, owner: string, asset: string): string {
   return `${HOT_CAP_PREFIX}${app}:${compact(owner)}:${asset.toUpperCase()}`;
 }
 
-function defaultStore(): StorageLike | null {
+export function defaultStore(): StorageLike | null {
   try {
     return typeof localStorage === 'undefined' ? null : localStorage;
   } catch {
@@ -87,6 +88,7 @@ export function writeHotCap(
   if (!store || !app || !owner || !asset || units < 0n) return false;
   try {
     store.setItem(hotCapKey(app, owner, asset), JSON.stringify({ u: units.toString(), a: asset.toUpperCase(), t: now }));
+    dropDamagedPending(hotCapKey(app, owner, asset), store);
     return readHotCap(app, owner, asset, store)?.units === units;
   } catch {
     return false;

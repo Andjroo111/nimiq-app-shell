@@ -211,7 +211,7 @@ describe('hot wallet top-up warning', () => {
     expect($('#nq-hot-own')?.textContent).toBe('Füge nur so viel hinzu, wie du dir leisten kannst zu verlieren. Nur du hältst dieses Guthaben. Wir können es nicht für dich wiederherstellen.');
     expect($('#nq-hot-go .nq-lp-primary')?.textContent).toBe('Guthaben hinzufügen');
     expect($('#nq-hot-go .nq-lp-subline')?.textContent).toBe('Zum Bestätigen gedrückt halten');
-    expect($('#nq-hot-go .nq-lp-prompt')?.textContent).toBe('Weiter gedrückt halten…');
+    expect($('#nq-hot-go .nq-lp-prompt')?.textContent).toBe('Halten…');
     $('#nq-hot-cancel')!.click();
     await p;
 
