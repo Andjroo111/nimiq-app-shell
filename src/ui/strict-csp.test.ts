@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { Window } from 'happy-dom';
 import { mountMiniWallet, CORNER_CONTROL_CSS, MINI_WALLET_CSS, type CornerControlOptions } from './corner-control';
 import { ASSET_LIST_CSS } from './asset-list';
+import { SHEET_FRAME_CSS } from './sheet-frame';
 import { REPORT_SHEET_CSS } from './report-bug';
 import { RATE_SHEET_CSS } from './rate-app';
 import { MINI_WALLET_CSS as FROM_INDEX } from '../index';
@@ -115,6 +116,7 @@ describe('styleNonce', () => {
       'nimiq-shell-asset-list-style',
       'nimiq-shell-corner-control-style',
       'nimiq-shell-report-bug-style',
+      'nimiq-shell-sheet-frame-style',
     ]);
     for (const s of all) {
       expect(s.getAttribute('nonce')).toBe('r4nd0m');
@@ -137,7 +139,7 @@ describe('styleNonce', () => {
 
   test('without it, no nonce attribute is written', () => {
     mountAll({});
-    expect(styles()).toHaveLength(3);
+    expect(styles()).toHaveLength(4);
     for (const s of styles()) expect(s.hasAttribute('nonce')).toBe(false);
   });
 });
@@ -155,8 +157,8 @@ describe('injectStyles: false', () => {
 });
 
 describe('MINI_WALLET_CSS', () => {
-  test('is the four component strings, and the index exports the same one', () => {
-    expect(MINI_WALLET_CSS).toBe(CORNER_CONTROL_CSS + ASSET_LIST_CSS + REPORT_SHEET_CSS + RATE_SHEET_CSS);
+  test('is the five component strings, and the index exports the same one', () => {
+    expect(MINI_WALLET_CSS).toBe(CORNER_CONTROL_CSS + ASSET_LIST_CSS + SHEET_FRAME_CSS + REPORT_SHEET_CSS + RATE_SHEET_CSS);
     expect(FROM_INDEX).toBe(MINI_WALLET_CSS);
     expect(MINI_WALLET_CSS.length).toBeGreaterThan(10_000);
   });
@@ -165,8 +167,11 @@ describe('MINI_WALLET_CSS', () => {
     for (const selector of [
       '.nq-cc {', // corner-control
       '.nq-al {', // asset-list
-      '.nq-fb-scrim {', // report-bug sheet
-      '.nq-rate-card {', // rate-app sheet
+      '.nq-sheet-scrim {', // shared popup frame
+      '.nq-sheet-card {', // shared popup frame
+      '.nq-sheet-close {', // shared popup frame close button
+      '.nq-fb-field {', // report-bug sheet
+      '.nq-rate-stars {', // rate-app sheet
       '.nq-cc-evm-label', // evm-section
       '.nq-cc-view-history', // history-view
       '.nq-cc-addr-is-name', // name-lookup

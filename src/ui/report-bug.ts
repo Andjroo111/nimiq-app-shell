@@ -26,6 +26,7 @@ import { pageContext } from './report-capture';
 import { scrubAddresses, scrubCaptured } from './report-scrub';
 import { applyTheme, type ShellTheme } from './theme';
 import { injectStyle, type StyleInjection } from './style-inject';
+import { ensureSheetFrameStyles, escapeHtml, SHEET_INK, sheetCloseButton, wireSheetClose } from './sheet-frame';
 
 export type ReportBugType = 'bug' | 'idea' | 'question';
 
@@ -417,39 +418,11 @@ export const BUG_ICON =
   'M16.2 12.2 18.4 10.8 19 8.9M17 15h3.6M16.2 17.8 18.4 19.2 19 21.1"/>' +
   '<path d="M10.8 7.6 9.5 5.9 8 5.3M13.2 7.6 14.5 5.9 16 5.3"/></g></svg>';
 
-/** @internal The ink a portalled sheet declares for ITSELF.
- *
- *  A sheet is a PORTAL on document.body, outside .nq-cc, so it inherits the
- *  host page's custom properties. A host whose dark mode turns its ink light
- *  (nimiq.cool maps --nimiq-blue to #ECEAFC) then painted the white rate
- *  sheet's title, typed text and Send in pale lavender on white (Andrew's
- *  phone, 2026-12-02). The sheet is a light surface in every scheme, so it
- *  pins its surface, ink, muted, line, accent and button tokens here, on the
- *  scrim, where they beat anything inherited. A host that wants its brand in
- *  the sheet passes `theme`, which is stamped INLINE on the scrim and so still
- *  wins over these. `color-scheme: light` keeps the textarea, checkbox and
- *  caret on light UI too. */
-export const SHEET_INK = `color-scheme:light;
-  --nimiq-blue:#1f2348; --nq-cc-menu-bg:#fff; --nq-cc-card-bg:#fff; --nq-cc-menu-fg:#1f2348;
-  --nq-cc-menu-muted:rgba(31,35,72,.6); --nq-cc-menu-line:rgba(31,35,72,.15);
-  --nq-cc-menu-hover:rgba(31,35,72,.06); --nq-cc-accent:#0582ca; --nq-cc-danger:#d94432;
-  --nq-cc-connect-bg:#1f2348; --nq-cc-connect-fg:#fff; --nq-cc-send-bg:#0582ca; --nq-cc-send-fg:#fff;
-  --nq-cc-star:#fc8702; --nq-cc-scrim:#1f2348;`;
+export { SHEET_INK, escapeHtml };
 
 /** The bug sheet's CSS (also the fullscreen prompt's), exported so
  *  MINI_WALLET_CSS can carry it for a host that ships the stylesheet itself. */
 export const REPORT_SHEET_CSS = `
-.nq-fb-scrim { ${SHEET_INK}
-  position:fixed; inset:0; z-index:10000; display:flex; align-items:center;
-  justify-content:center; padding:16px;
-  background:color-mix(in srgb, var(--nq-cc-scrim, var(--nimiq-blue, #1f2348)) 50%, transparent);
-  font-family:var(--nq-cc-font, 'Mulish','Muli',system-ui,sans-serif); }
-.nq-fb-card { width:100%; max-width:400px; max-height:calc(100dvh - 32px); overflow:auto; padding:20px;
-  border-radius:10px; background:var(--nq-cc-menu-bg, #fff); color:var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348));
-  box-shadow:var(--nq-cc-menu-shadow, 0 4px 28px rgba(0,0,0,.16)); }
-.nq-fb-head { display:flex; align-items:center; gap:8px; margin:0 0 14px; }
-.nq-fb-head svg { display:block; width:22px; height:22px; flex:none; }
-.nq-fb-title { margin:0; font-size:17px; font-weight:700; }
 .nq-fb-field { display:block; margin-bottom:12px; }
 .nq-fb-label { display:block; margin-bottom:5px; font-size:12px; font-weight:600;
   color:var(--nq-cc-menu-muted, rgba(31,35,72,.5)); }
@@ -484,19 +457,10 @@ textarea.nq-fb-input { min-height:104px; resize:vertical; font-weight:400; line-
   box-shadow:0 4px 14px rgba(31,35,72,.25); }
 `;
 
-/** @internal Shared with the fullscreen prompt so both sheets look alike. */
+/** @internal Shared with the fullscreen prompt and rate sheet. */
 export function ensureSheetStyles(doc: Document, style: StyleInjection = {}): void {
+  ensureSheetFrameStyles(doc, style);
   injectStyle(SHEET_STYLE_ID, REPORT_SHEET_CSS, style, doc);
-}
-
-/** @internal Shared with the rate sheet. */
-export function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
 }
 
 /** @internal Shared with the rate sheet. */
@@ -525,11 +489,12 @@ export function openReportBugSheet(
 
   const scrim = doc.createElement('div');
   scrim.id = 'nq-fb-scrim';
-  scrim.className = 'nq-fb-scrim';
+  scrim.className = 'nq-sheet-scrim nq-fb-scrim';
   if (options.theme) applyTheme(scrim, options.theme);
   scrim.innerHTML = `
-    <div class="nq-fb-card" role="dialog" aria-modal="true" aria-labelledby="nq-fb-title">
-      <div class="nq-fb-head">${BUG_ICON}<h2 class="nq-fb-title" id="nq-fb-title">${escapeHtml(t('shell.reportBug'))}</h2></div>
+    <div class="nq-sheet-card nq-fb-card" role="dialog" aria-modal="true" aria-labelledby="nq-fb-title">
+      ${sheetCloseButton(i18n)}
+      <div class="nq-sheet-head nq-fb-head">${BUG_ICON}<h2 class="nq-sheet-title nq-fb-title" id="nq-fb-title">${escapeHtml(t('shell.reportBug'))}</h2></div>
       <label class="nq-fb-field">
         <span class="nq-fb-label">${escapeHtml(t('shell.fbType'))}</span>
         <select class="nq-fb-input" id="nq-fb-type">
@@ -570,11 +535,12 @@ export function openReportBugSheet(
     scrim.remove();
     doc.removeEventListener('keydown', onKey);
   }
+  wireSheetClose(scrim, close);
   q<HTMLButtonElement>('nq-fb-cancel').addEventListener('click', close);
   // pointerdown, NOT click: iOS Safari doesn't fire click on a bare backdrop.
   scrim.addEventListener('pointerdown', (e) => { if (e.target === scrim) close(); });
   doc.addEventListener('keydown', onKey);
-  summaryEl.focus();
+  summaryEl.focus({ preventScroll: true });
 
   // Editing anything clears the complaint. Leaving "give it a summary of at
   // least 5 characters" under a summary that now has forty of them reads as the

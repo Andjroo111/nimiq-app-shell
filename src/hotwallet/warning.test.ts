@@ -168,6 +168,19 @@ describe('hot wallet top-up warning', () => {
     expect(fakeTimers.size).toBe(0);
     advance(5000);
     expect(await r).toBe(false);
+
+    // Close button mid-hold behaves like Cancel: resolves false and leaves no timers
+    const s = confirmHotTopUp(doc, i18n, opts);
+    holdGo(1000);
+    expect(fakeTimers.size).toBeGreaterThan(0);
+    const close = $('.nq-sheet-close') as HTMLButtonElement;
+    expect(close).not.toBeNull();
+    expect(close.getAttribute('aria-label')).toBe('Close');
+    close.click();
+    expect(fakeTimers.size).toBe(0);
+    expect($('#nq-hot-scrim')).toBeNull();
+    advance(5000);
+    expect(await s).toBe(false);
   });
 
   test('an invalid amount never opens the sheet; a limit without its text is a caller error', async () => {

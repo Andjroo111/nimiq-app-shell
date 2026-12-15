@@ -9,6 +9,7 @@ docs/NEXT-SESSION.md.
 |---|---|
 | Hot wallet limit and top-up sheet (Andrew, 2026-12-15) | `readHotCap` / `writeHotCap` keep the player's own limit on the device. `runHotTopUp` runs a top-up: checks the limit, shows `confirmHotTopUp`, checks again, then sends, one at a time across tabs. An amount handed to the wallet counts against the limit until it arrives; `send` throws `TopUpNotSent` when nothing left the wallet. Browsers without Web Locks get `blocked`. A damaged limit record counts as 0, so nothing is added until the player sets a new one. |
 | Press and hold button | `mountLongPress` is a port of Nimiq's LongPressButton: 3 seconds, fills from the centre. |
+| Pop-ups take the Nimiq wallet frame (Andrew, 2026-12-15) | Add funds, Report a bug, Rate this app and the fullscreen prompt share one frame: flush with the bottom, full width up to 420px, then centred. No app change is needed, unless the app injects no styles (`injectStyles: false`): then load `SHEET_FRAME_CSS` too, or `MINI_WALLET_CSS`, which carries it. |
 
 ## v0.39.1
 

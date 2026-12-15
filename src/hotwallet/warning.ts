@@ -8,7 +8,7 @@
 // waved through with one more tap.
 
 import type { I18n } from '../i18n';
-import { ensureSheetStyles, escapeHtml, SHEET_INK } from '../ui/report-bug';
+import { ensureSheetFrameStyles, escapeHtml, sheetCloseButton, wireSheetClose } from '../ui/sheet-frame';
 import { applyTheme, type ShellTheme } from '../ui/theme';
 import { injectStyle, type StyleInjection } from '../ui/style-inject';
 import { mountLongPress } from '../ui/long-press';
@@ -33,16 +33,6 @@ export interface HotWarningOptions {
 }
 
 export const HOT_WARNING_CSS = `
-.nq-hot-scrim { ${SHEET_INK}
-  position:fixed; inset:0; z-index:10000; display:flex; align-items:flex-end; justify-content:center;
-  background:color-mix(in srgb, var(--nq-cc-scrim, var(--nimiq-blue, #1f2348)) 50%, transparent);
-  font-family:var(--nq-cc-font, 'Mulish','Muli',system-ui,sans-serif); }
-.nq-hot-card { width:100%; max-width:480px; max-height:calc(100dvh - 24px); overflow:auto;
-  padding:24px 20px calc(16px + env(safe-area-inset-bottom, 0px)); border-radius:16px 16px 0 0;
-  background:var(--nq-cc-menu-bg, #fff); color:var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348));
-  box-shadow:var(--nq-cc-menu-shadow, 0 4px 28px rgba(0,0,0,.16)); }
-@media (min-width:600px) { .nq-hot-scrim { align-items:center; padding:16px; } .nq-hot-card { border-radius:16px; } }
-.nq-hot-title { margin:0 0 10px; font-size:21px; font-weight:800; line-height:1.2; }
 .nq-hot-warn { margin:0 0 12px; font-size:16px; line-height:1.5; }
 .nq-hot-limit { margin:0 0 16px; font-size:14px; font-weight:700; color:var(--nq-cc-menu-muted, rgba(31,35,72,.6)); }
 .nq-hot-limit.nq-hot-over { color:var(--nq-cc-danger, #d94432); }
@@ -64,7 +54,7 @@ export const HOT_WARNING_CSS = `
 export function confirmHotTopUp(doc: Document, i18n: I18n, opts: HotWarningOptions): Promise<boolean> {
   if (doc.getElementById('nq-hot-scrim') || opts.check.kind === 'invalid') return Promise.resolve(false);
   if (opts.check.kind !== 'no-cap' && !opts.cap) throw new Error('confirmHotTopUp: `cap` text is required when a limit is set');
-  ensureSheetStyles(doc, opts.style ?? {});
+  ensureSheetFrameStyles(doc, opts.style ?? {});
   injectStyle(HOT_STYLE_ID, HOT_WARNING_CSS, opts.style ?? {}, doc);
   const t = (k: string, p?: Record<string, string | number>): string => escapeHtml(i18n.t(k, p));
   const over = opts.check.kind === 'over';
@@ -74,11 +64,12 @@ export function confirmHotTopUp(doc: Document, i18n: I18n, opts: HotWarningOptio
 
   const scrim = doc.createElement('div');
   scrim.id = 'nq-hot-scrim';
-  scrim.className = 'nq-hot-scrim';
+  scrim.className = 'nq-sheet-scrim nq-hot-scrim';
   if (opts.theme) applyTheme(scrim, opts.theme);
   scrim.innerHTML = `
-    <div class="nq-hot-card" role="alertdialog" aria-modal="true" aria-labelledby="nq-hot-title" aria-describedby="nq-hot-warn nq-hot-safe nq-hot-own">
-      <h2 class="nq-hot-title" id="nq-hot-title">${t('shell.hotTitle', { amount: opts.amount })}</h2>
+    <div class="nq-sheet-card nq-hot-card" role="alertdialog" aria-modal="true" aria-labelledby="nq-hot-title" aria-describedby="nq-hot-warn nq-hot-safe nq-hot-own">
+      ${sheetCloseButton(i18n)}
+      <h2 class="nq-sheet-title nq-hot-title" id="nq-hot-title">${t('shell.hotTitle', { amount: opts.amount })}</h2>
       <p class="nq-hot-warn" id="nq-hot-warn">${t('shell.hotWarn', { asset: opts.asset })}</p>
       <p class="nq-hot-warn" id="nq-hot-safe">${t('shell.hotSafe', { app: opts.app })}</p>
       <p class="nq-hot-warn" id="nq-hot-own">${t(opts.betting ? 'shell.hotOwnBet' : 'shell.hotOwn')}</p>
@@ -109,7 +100,8 @@ export function confirmHotTopUp(doc: Document, i18n: I18n, opts: HotWarningOptio
     }
     scrim.addEventListener('pointerdown', (e) => { if (e.target === scrim) done(false); });
     doc.addEventListener('keydown', onKey);
+    wireSheetClose(scrim, () => done(false));
     (scrim.querySelector('#nq-hot-cancel') as HTMLButtonElement).addEventListener('click', () => done(false));
-    (over ? (scrim.querySelector('#nq-hot-cancel') as HTMLButtonElement) : go).focus();
+    (over ? (scrim.querySelector('#nq-hot-cancel') as HTMLButtonElement) : go).focus({ preventScroll: true });
   });
 }

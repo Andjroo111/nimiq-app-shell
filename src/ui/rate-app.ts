@@ -30,9 +30,10 @@
 import type { I18n } from '../i18n';
 import type { Wallet } from '../wallet';
 import { compactNimAddress } from '../format/address';
-import { defaultReportBugRepo, ensureSheetStyles, escapeHtml, sheetToast, SHEET_INK } from './report-bug';
+import { defaultReportBugRepo, ensureSheetStyles, escapeHtml, sheetToast } from './report-bug';
 import { applyTheme, type ShellTheme } from './theme';
 import { injectStyle, type StyleInjection } from './style-inject';
+import { sheetCloseButton, wireSheetClose } from './sheet-frame';
 
 export const RATE_SERVER = 'https://nimiq.build';
 
@@ -426,23 +427,8 @@ const UP_TRIANGLE = '<svg viewBox="0 0 12 10" aria-hidden="true"><path fill="cur
 
 const RATE_STYLE_ID = 'nimiq-shell-rate-app-style';
 
-/** The rate sheet's CSS. Part of MINI_WALLET_CSS for hosts that ship it. A
- *  bottom sheet at phone width (the mock), a centred card from 600px. */
+/** The rate sheet's CSS. Part of MINI_WALLET_CSS for hosts that ship it. */
 export const RATE_SHEET_CSS = `
-.nq-rate-scrim { ${SHEET_INK}
-  position:fixed; inset:0; z-index:10000; display:flex; align-items:flex-end;
-  justify-content:center;
-  background:color-mix(in srgb, var(--nq-cc-scrim, var(--nimiq-blue, #1f2348)) 50%, transparent);
-  font-family:var(--nq-cc-font, 'Mulish','Muli',system-ui,sans-serif); }
-.nq-rate-card { width:100%; max-width:480px; max-height:calc(100dvh - 24px); overflow:auto;
-  padding:24px 20px calc(16px + env(safe-area-inset-bottom, 0px)); border-radius:16px 16px 0 0;
-  background:var(--nq-cc-menu-bg, #fff); color:var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348));
-  box-shadow:var(--nq-cc-menu-shadow, 0 4px 28px rgba(0,0,0,.16)); }
-@media (min-width:600px) {
-  .nq-rate-scrim { align-items:center; padding:16px; }
-  .nq-rate-card { border-radius:16px; padding-bottom:20px; }
-}
-.nq-rate-title { margin:0 0 14px; font-size:21px; font-weight:800; line-height:1.2; }
 .nq-rate-stars { display:flex; gap:4px; margin:0 0 14px -4px; }
 .nq-rate-star { width:46px; height:46px; padding:4px; border:none; border-radius:8px; background:none;
   cursor:pointer; color:var(--nq-cc-menu-line, rgba(31,35,72,.15)); }
@@ -505,14 +491,15 @@ export function openRateAppSheet(
 
   const scrim = doc.createElement('div');
   scrim.id = 'nq-rate-scrim';
-  scrim.className = 'nq-rate-scrim';
+  scrim.className = 'nq-sheet-scrim nq-rate-scrim';
   if (options.theme) applyTheme(scrim, options.theme);
   const stars = [1, 2, 3, 4, 5].map((n) =>
     `<button type="button" class="nq-rate-star" data-star="${n}" role="radio" aria-checked="false" ` +
     `aria-label="${escapeHtml(t('shell.rateStars', { n }))}">${STAR_FILLED}</button>`).join('');
   scrim.innerHTML = `
-    <div class="nq-rate-card" role="dialog" aria-modal="true" aria-labelledby="nq-rate-title">
-      <h2 class="nq-rate-title" id="nq-rate-title">${escapeHtml(t('shell.rateHow'))}</h2>
+    <div class="nq-sheet-card nq-rate-card" role="dialog" aria-modal="true" aria-labelledby="nq-rate-title">
+      ${sheetCloseButton(i18n)}
+      <h2 class="nq-sheet-title nq-rate-title" id="nq-rate-title">${escapeHtml(t('shell.rateHow'))}</h2>
       <div class="nq-rate-stars" role="radiogroup" aria-label="${escapeHtml(t('shell.rateApp'))}">${stars}</div>
       <div class="nq-rate-seg">
         <button type="button" class="nq-rate-seg-btn" data-kind="review" aria-pressed="true">${escapeHtml(t('shell.rateReview'))}</button>
@@ -729,6 +716,7 @@ export function openRateAppSheet(
     scrim.remove();
     doc.removeEventListener('keydown', onKey);
   }
+  wireSheetClose(scrim, close);
   scrim.addEventListener('pointerdown', (e) => { if (e.target === scrim) close(); });
   doc.addEventListener('keydown', onKey);
   textEl.addEventListener('input', () => {
@@ -798,5 +786,5 @@ export function openRateAppSheet(
   setKind('review');
   paintStars();
   renderFoot();
-  textEl.focus();
+  textEl.focus({ preventScroll: true });
 }

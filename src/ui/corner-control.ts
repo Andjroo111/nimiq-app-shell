@@ -34,6 +34,7 @@ import { buildFlagHex } from './flag-hex';
 import { fmtNim, fmtNimBalance, fmtFiat, lunaToNim, nimToLuna } from '../format/nim';
 import { nimiqRequestLink } from '../format/request-link';
 import { BUG_ICON, openReportBugSheet, defaultReportBugRepo, REPORT_SHEET_CSS, type ReportBugOptions } from './report-bug';
+import { SHEET_FRAME_CSS } from './sheet-frame';
 import { installReportCapture } from './report-capture';
 import { STAR_ICON, openRateAppSheet, resolveRateApp, RATE_SHEET_CSS, type RateAppOptions } from './rate-app';
 import { mountAssetList, ASSET_LIST_CSS, type AssetListHandle, type ShellAsset } from './asset-list';
@@ -1340,9 +1341,10 @@ button.nq-cc-name:focus-visible { outline:2px solid var(--nq-cc-accent, var(--ni
 
 /** Every rule the mini wallet can need on a page: its own (which already
  *  carries the name lookup, EVM section and history CSS), the multi-asset
- *  stack, and the bug sheet. One string, so a host that passes
- *  `injectStyles: false` can ship exactly this (dist/app-shell.css is it). */
-export const MINI_WALLET_CSS = CORNER_CONTROL_CSS + ASSET_LIST_CSS + REPORT_SHEET_CSS + RATE_SHEET_CSS;
+ *  stack, the shared popup frame, and the bug and rate sheets. One string, so
+ *  a host that passes `injectStyles: false` can ship exactly this
+ *  (dist/app-shell.css is it). */
+export const MINI_WALLET_CSS = CORNER_CONTROL_CSS + ASSET_LIST_CSS + SHEET_FRAME_CSS + REPORT_SHEET_CSS + RATE_SHEET_CSS;
 
 function ensureStyles(style: StyleInjection): void {
   injectStyle(STYLE_ID, CORNER_CONTROL_CSS, style);
