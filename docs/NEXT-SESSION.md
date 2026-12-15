@@ -49,6 +49,7 @@ page for a while.
 
 | Release | What |
 | --- | --- |
+| v0.40.0 | Hot wallet limit + `runHotTopUp` + `mountLongPress` (#57); one pop-up frame `SHEET_FRAME_CSS` for hot wallet, bug, rate and fullscreen (#58). Follow-ups: the focus test misses rate-app.ts; the vendored RPC list still names a dead second node (nimiq-settlement #74). |
 | v0.39.1 | Menu icon column: `.nq-cc-cashlink-slot` 28px with 4px either side lines up with `.nq-cc-evm-mark`; solid Nimiq star, solid card (evenodd stripe, no mask id), bug 16px. Pin: src/ui/menu-icon-column.test.ts. |
 | v0.39.0 | Send step one: built-in recents row (3 per sender, localStorage) + built-in Cashlink footer via optional `Wallet.createCashlink` (Hub). Follow-ups: a popup-blocked Cashlink is silent; a 'pending' send records a recent before confirm. |
 | v0.38.0 | Fee rule pool row: `pool` 500/500/500 bps, `flat` prints the rate in every column (Andrew 12-03 "Let's do 5%"). |

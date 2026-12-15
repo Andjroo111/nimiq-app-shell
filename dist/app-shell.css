@@ -1031,22 +1031,59 @@ button.nq-al-row:focus-visible { outline:2px solid var(--nq-cc-accent, var(--nim
    and three spinners in a 272px card reads as "broken", not "loading" */
 .nq-al-units.nq-al-pending { color:var(--nq-cc-menu-muted, rgba(31,35,72,.35)); font-weight:600; }
 
-.nq-fb-scrim { color-scheme:light;
+@keyframes nq-sheet-scrim-in { from { opacity:0; } to { opacity:1; } }
+@keyframes nq-sheet-slide-up { from { transform:translateY(100%); } to { transform:translateY(0); } }
+@keyframes nq-sheet-pop-in { from { opacity:0; transform:translateY(16px) scale(.99); } to { opacity:1; transform:translateY(0) scale(1); } }
+@keyframes nq-sheet-fade-in { from { opacity:0; } to { opacity:1; } }
+.nq-sheet-scrim { color-scheme:light;
   --nimiq-blue:#1f2348; --nq-cc-menu-bg:#fff; --nq-cc-card-bg:#fff; --nq-cc-menu-fg:#1f2348;
   --nq-cc-menu-muted:rgba(31,35,72,.6); --nq-cc-menu-line:rgba(31,35,72,.15);
   --nq-cc-menu-hover:rgba(31,35,72,.06); --nq-cc-accent:#0582ca; --nq-cc-danger:#d94432;
   --nq-cc-connect-bg:#1f2348; --nq-cc-connect-fg:#fff; --nq-cc-send-bg:#0582ca; --nq-cc-send-fg:#fff;
   --nq-cc-star:#fc8702; --nq-cc-scrim:#1f2348;
-  position:fixed; inset:0; z-index:10000; display:flex; align-items:center;
-  justify-content:center; padding:16px;
-  background:color-mix(in srgb, var(--nq-cc-scrim, var(--nimiq-blue, #1f2348)) 50%, transparent);
-  font-family:var(--nq-cc-font, 'Mulish','Muli',system-ui,sans-serif); }
-.nq-fb-card { width:100%; max-width:400px; max-height:calc(100dvh - 32px); overflow:auto; padding:20px;
-  border-radius:10px; background:var(--nq-cc-menu-bg, #fff); color:var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348));
-  box-shadow:var(--nq-cc-menu-shadow, 0 4px 28px rgba(0,0,0,.16)); }
-.nq-fb-head { display:flex; align-items:center; gap:8px; margin:0 0 14px; }
-.nq-fb-head svg { display:block; width:22px; height:22px; flex:none; }
-.nq-fb-title { margin:0; font-size:17px; font-weight:700; }
+  box-sizing:border-box; position:fixed; inset:0; z-index:10000;
+  display:flex; align-items:flex-end; justify-content:center; padding:0;
+  background:color-mix(in srgb, var(--nq-cc-scrim, var(--nimiq-blue, #1f2348)) 60%, transparent);
+  font-family:var(--nq-cc-font, 'Mulish','Muli',system-ui,sans-serif);
+  animation:nq-sheet-scrim-in 450ms var(--nimiq-ease, cubic-bezier(.25,0,0,1)) both; }
+.nq-sheet-card { box-sizing:border-box; position:relative; width:100%; max-width:420px;
+  max-height:96%; overflow:auto; overscroll-behavior:contain;
+  padding:24px 20px calc(20px + env(safe-area-inset-bottom, 0px));
+  border-radius:10px 10px 0 0;
+  background:var(--nq-cc-menu-bg, #fff); color:var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348));
+  box-shadow:var(--nq-cc-menu-shadow, 0 4px 28px rgba(0,0,0,.11));
+  animation:nq-sheet-slide-up 450ms var(--nimiq-ease, cubic-bezier(.25,0,0,1)) both; }
+.nq-sheet-card *, .nq-sheet-card *::before, .nq-sheet-card *::after { box-sizing:border-box; }
+.nq-sheet-head { box-sizing:border-box; display:flex; align-items:center; justify-content:center; gap:8px;
+  margin:0 0 16px; padding-inline:40px; }
+.nq-sheet-head svg { display:block; width:22px; height:22px; flex:none; }
+.nq-sheet-title { box-sizing:border-box; margin:0 0 16px; padding-inline:40px;
+  text-align:center; font-size:22px; font-weight:700; line-height:1.25; }
+.nq-sheet-head .nq-sheet-title { margin:0; padding-inline:0; }
+/* Sticky, so it stays in reach when a long sheet scrolls. Sticky counts from inside
+   the 24px padding, so -18px is 6px from the edge. The margins put it 6px
+   from the top right corner and take its height back out of the flow. */
+.nq-sheet-close { box-sizing:border-box; position:sticky; top:-18px; z-index:1;
+  float:right; margin:-18px -14px -26px 0;
+  width:44px; height:44px; padding:0; border:none; border-radius:50%; background:none;
+  display:inline-flex; align-items:center; justify-content:center; cursor:pointer;
+  color:color-mix(in srgb, var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348)) 20%, transparent);
+  transition:color .15s var(--nimiq-ease, cubic-bezier(.25,0,0,1)); }
+.nq-sheet-close:hover {
+  color:color-mix(in srgb, var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348)) 35%, transparent); }
+.nq-sheet-close:focus-visible {
+  outline:2px solid var(--nq-cc-accent, var(--nimiq-light-blue, #0582ca)); outline-offset:-6px; }
+.nq-sheet-close-icon { display:block; width:24px; height:24px; border-radius:50%; background:var(--nq-cc-menu-bg, #fff); }
+@media (min-width:769px) {
+  .nq-sheet-scrim { align-items:center; padding:16px; }
+  .nq-sheet-card { width:420px; max-width:100%; padding:24px; border-radius:10px;
+    animation-name:nq-sheet-pop-in; }
+  .nq-sheet-close { margin-right:-18px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .nq-sheet-card { animation-name:nq-sheet-fade-in; }
+}
+
 .nq-fb-field { display:block; margin-bottom:12px; }
 .nq-fb-label { display:block; margin-bottom:5px; font-size:12px; font-weight:600;
   color:var(--nq-cc-menu-muted, rgba(31,35,72,.5)); }
@@ -1085,25 +1122,6 @@ textarea.nq-fb-input { min-height:104px; resize:vertical; font-weight:400; line-
   font-family:var(--nq-cc-font, 'Mulish','Muli',system-ui,sans-serif); font-size:14px; font-weight:600;
   box-shadow:0 4px 14px rgba(31,35,72,.25); }
 
-.nq-rate-scrim { color-scheme:light;
-  --nimiq-blue:#1f2348; --nq-cc-menu-bg:#fff; --nq-cc-card-bg:#fff; --nq-cc-menu-fg:#1f2348;
-  --nq-cc-menu-muted:rgba(31,35,72,.6); --nq-cc-menu-line:rgba(31,35,72,.15);
-  --nq-cc-menu-hover:rgba(31,35,72,.06); --nq-cc-accent:#0582ca; --nq-cc-danger:#d94432;
-  --nq-cc-connect-bg:#1f2348; --nq-cc-connect-fg:#fff; --nq-cc-send-bg:#0582ca; --nq-cc-send-fg:#fff;
-  --nq-cc-star:#fc8702; --nq-cc-scrim:#1f2348;
-  position:fixed; inset:0; z-index:10000; display:flex; align-items:flex-end;
-  justify-content:center;
-  background:color-mix(in srgb, var(--nq-cc-scrim, var(--nimiq-blue, #1f2348)) 50%, transparent);
-  font-family:var(--nq-cc-font, 'Mulish','Muli',system-ui,sans-serif); }
-.nq-rate-card { width:100%; max-width:480px; max-height:calc(100dvh - 24px); overflow:auto;
-  padding:24px 20px calc(16px + env(safe-area-inset-bottom, 0px)); border-radius:16px 16px 0 0;
-  background:var(--nq-cc-menu-bg, #fff); color:var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348));
-  box-shadow:var(--nq-cc-menu-shadow, 0 4px 28px rgba(0,0,0,.16)); }
-@media (min-width:600px) {
-  .nq-rate-scrim { align-items:center; padding:16px; }
-  .nq-rate-card { border-radius:16px; padding-bottom:20px; }
-}
-.nq-rate-title { margin:0 0 14px; font-size:21px; font-weight:800; line-height:1.2; }
 .nq-rate-stars { display:flex; gap:4px; margin:0 0 14px -4px; }
 .nq-rate-star { width:46px; height:46px; padding:4px; border:none; border-radius:8px; background:none;
   cursor:pointer; color:var(--nq-cc-menu-line, rgba(31,35,72,.15)); }
