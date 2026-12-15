@@ -18,6 +18,12 @@ const HOT_STYLE_ID = 'nimiq-shell-hot-wallet-style';
 export interface HotWarningOptions {
   /** The top-up, already formatted by the app ("25 NIM"). */
   amount: string;
+  /** The site's name ("Hashmark"). */
+  app: string;
+  /** The asset symbol or name ("NIM"). */
+  asset: string;
+  /** True for betting apps (uses "Only bet..." instead of "Only add..."). */
+  betting?: boolean;
   /** The cap, formatted, when one is set ("100 NIM"). */
   cap?: string;
   check: TopUpCheck;
@@ -66,10 +72,11 @@ export function confirmHotTopUp(doc: Document, i18n: I18n, opts: HotWarningOptio
   scrim.className = 'nq-hot-scrim';
   if (opts.theme) applyTheme(scrim, opts.theme);
   scrim.innerHTML = `
-    <div class="nq-hot-card" role="alertdialog" aria-modal="true" aria-labelledby="nq-hot-title" aria-describedby="nq-hot-warn nq-hot-own">
+    <div class="nq-hot-card" role="alertdialog" aria-modal="true" aria-labelledby="nq-hot-title" aria-describedby="nq-hot-warn nq-hot-safe nq-hot-own">
       <h2 class="nq-hot-title" id="nq-hot-title">${t('shell.hotTitle', { amount: opts.amount })}</h2>
-      <p class="nq-hot-warn" id="nq-hot-warn">${t('shell.hotWarn')}</p>
-      <p class="nq-hot-warn" id="nq-hot-own">${t('shell.hotOwn')}</p>
+      <p class="nq-hot-warn" id="nq-hot-warn">${t('shell.hotWarn', { asset: opts.asset })}</p>
+      <p class="nq-hot-warn" id="nq-hot-safe">${t('shell.hotSafe', { app: opts.app })}</p>
+      <p class="nq-hot-warn" id="nq-hot-own">${t(opts.betting ? 'shell.hotOwnBet' : 'shell.hotOwn')}</p>
       <p class="nq-hot-limit${over ? ' nq-hot-over' : ''}" id="nq-hot-limit">${limit}</p>
       <button type="button" class="nq-hot-go" id="nq-hot-go"${over ? ' disabled' : ''}>${t('shell.hotGo')}</button>
       <button type="button" class="nq-hot-cancel" id="nq-hot-cancel">${t('shell.hotCancel')}</button>
