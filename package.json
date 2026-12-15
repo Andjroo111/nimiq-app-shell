@@ -12,7 +12,8 @@
     "./handle": "./src/format/handle.ts",
     "./deeplink": "./src/deeplink/index.ts",
     "./names": "./src/names/index.ts",
-    "./usage": "./src/usage/index.ts"
+    "./usage": "./src/usage/index.ts",
+    "./hotwallet": "./src/hotwallet/index.ts"
   },
   "scripts": {
     "check": "bun tsc --noEmit",

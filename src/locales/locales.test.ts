@@ -31,6 +31,34 @@ describe('shell locales', () => {
       expect(shellLocales[lang.id], lang.id).toBeDefined();
     }
   });
+
+  test('every locale has all hot wallet warning keys and placeholders', () => {
+    const hotKeys = [
+      'shell.hotTitle',
+      'shell.hotWarn',
+      'shell.hotSafe',
+      'shell.hotOwnBet',
+      'shell.hotOwn',
+      'shell.hotLimit',
+      'shell.hotNoCap',
+      'shell.hotOver',
+      'shell.hotGo',
+      'shell.hotCancel',
+      'shell.holdConfirm',
+      'shell.holdKeep',
+    ] as const;
+    for (const [lang, messages] of Object.entries(shellLocales)) {
+      const m = messages as Record<string, string>;
+      for (const key of hotKeys) {
+        expect(m[key], `${lang}:${key}`).toBeTruthy();
+      }
+      expect(m['shell.hotTitle'], `${lang}:shell.hotTitle`).toContain('{amount}');
+      expect(m['shell.hotWarn'], `${lang}:shell.hotWarn`).toContain('{asset}');
+      expect(m['shell.hotSafe'], `${lang}:shell.hotSafe`).toContain('{app}');
+      expect(m['shell.hotLimit'], `${lang}:shell.hotLimit`).toContain('{cap}');
+      expect(m['shell.hotOver'], `${lang}:shell.hotOver`).toContain('{cap}');
+    }
+  });
 });
 
 describe('mergeLocales', () => {
