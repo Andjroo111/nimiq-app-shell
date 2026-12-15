@@ -49,6 +49,7 @@ page for a while.
 
 | Release | What |
 | --- | --- |
+| v0.41.0 | History page reader that counts rows (`createNimHistoryPageReader`, `parseNimTransactionPage`), account types on `ShellTx` (#60). First user: nimiq.rocks. Keep pages per address: a page does not record its own. |
 | v0.40.0 | Hot wallet limit + `runHotTopUp` + `mountLongPress` (#57); one pop-up frame `SHEET_FRAME_CSS` for hot wallet, bug, rate and fullscreen (#58). Follow-ups: the focus test misses rate-app.ts; the vendored RPC list still names a dead second node (nimiq-settlement #74). |
 | v0.39.1 | Menu icon column: `.nq-cc-cashlink-slot` 28px with 4px either side lines up with `.nq-cc-evm-mark`; solid Nimiq star, solid card (evenodd stripe, no mask id), bug 16px. Pin: src/ui/menu-icon-column.test.ts. |
 | v0.39.0 | Send step one: built-in recents row (3 per sender, localStorage) + built-in Cashlink footer via optional `Wallet.createCashlink` (Hub). Follow-ups: a popup-blocked Cashlink is silent; a 'pending' send records a recent before confirm. |
