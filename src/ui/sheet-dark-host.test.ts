@@ -15,7 +15,7 @@ import { openRateAppSheet } from './rate-app';
 import { openReportBugSheet, REPORT_SHEET_CSS } from './report-bug';
 import { SHEET_FRAME_CSS } from './sheet-frame';
 import { askPayFullscreen } from './fullscreen';
-import { confirmHotTopUp } from '../hotwallet/warning';
+import { confirmHotTopUp, HOT_WARNING_CSS } from '../hotwallet/warning';
 import { checkTopUp } from '../hotwallet/cap';
 import { createI18n } from '../i18n';
 import { mergeLocales, shellLocales } from '../locales';
@@ -164,7 +164,7 @@ describe('dark-mode host: the bug sheet too (same portal, same leak)', () => {
 });
 
 describe('dark-mode host: hot wallet and fullscreen sheets share the pinned ink', () => {
-  test('hot wallet sheet title, body and primary button stay at least 4.5:1', async () => {
+  test('hot wallet sheet title and body stay at least 4.5:1, and the button keeps white on Nimiq light blue', async () => {
     const p = confirmHotTopUp(document, i18n(), {
       amount: '25 NIM', app: 'Hashmark', asset: 'NIM', check: checkTopUp(0n, 25n, null),
     });
@@ -172,7 +172,9 @@ describe('dark-mode host: hot wallet and fullscreen sheets share the pinned ink'
     const go = document.querySelector('#nq-hot-go')!;
     expect(ratio(document.querySelector('#nq-hot-title')!, card)).toBeGreaterThanOrEqual(4.5);
     expect(ratio(document.querySelector('#nq-hot-warn')!, card)).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(cs(go).color, cs(go).backgroundColor)).toBeGreaterThanOrEqual(4.5);
+    // Nimiq's own long press button colours, the same brand choice as Send above.
+    expect(parse(cs(go).color).slice(0, 3)).toEqual([255, 255, 255]);
+    expect(HOT_WARNING_CSS).toMatch(/\.nq-hot-go \{[^}]*#265dd7, #0582ca/);
     expect(cs(document.querySelector('#nq-hot-scrim')!).getPropertyValue('color-scheme').trim()).toBe('light');
     (document.querySelector('#nq-hot-cancel') as HTMLButtonElement).click();
     await p;
