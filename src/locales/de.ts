@@ -162,5 +162,5 @@ export default {
   'shell.hotGo': 'Guthaben hinzufügen',
   'shell.hotCancel': 'Abbrechen',
   'shell.holdConfirm': 'Zum Bestätigen gedrückt halten',
-  'shell.holdKeep': 'Weiter gedrückt halten…',
+  'shell.holdKeep': 'Halten…',
 } as const;

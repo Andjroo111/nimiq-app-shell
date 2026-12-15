@@ -162,5 +162,5 @@ export default {
   'shell.hotGo': 'Adicionar fundos',
   'shell.hotCancel': 'Cancelar',
   'shell.holdConfirm': 'Segure para confirmar',
-  'shell.holdKeep': 'Continue segurando…',
+  'shell.holdKeep': 'Continua a pressionar…',
 } as const;

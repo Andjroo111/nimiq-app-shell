@@ -162,5 +162,5 @@ export default {
   'shell.hotGo': 'Ajouter des fonds',
   'shell.hotCancel': 'Annuler',
   'shell.holdConfirm': 'Appui long pour confirmer',
-  'shell.holdKeep': 'Maintiens appuyé…',
+  'shell.holdKeep': 'Continuez à appuyer…',
 } as const;
