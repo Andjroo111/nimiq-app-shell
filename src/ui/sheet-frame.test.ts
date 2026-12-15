@@ -34,6 +34,8 @@ describe('SHEET_FRAME_CSS', () => {
     // Phone bottom sheet: flush edges, 10px top radius, 96% max-height, overscroll-behavior, safe-area
     expect(SHEET_FRAME_CSS).toContain('align-items:flex-end');
     expect(SHEET_FRAME_CSS).toContain('border-radius:10px 10px 0 0');
+    // Full width up to 420px, then centred: 0 side gap at 390, 5px at 430, 10px at 440
+    expect(SHEET_FRAME_CSS).toContain('width:100%; max-width:420px;');
     expect(SHEET_FRAME_CSS).toContain('max-height:96%');
     expect(SHEET_FRAME_CSS).toContain('overscroll-behavior:contain');
     expect(SHEET_FRAME_CSS).toContain('env(safe-area-inset-bottom');

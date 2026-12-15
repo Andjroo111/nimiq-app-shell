@@ -57,7 +57,7 @@ export const SHEET_FRAME_CSS = `
   background:color-mix(in srgb, var(--nq-cc-scrim, var(--nimiq-blue, #1f2348)) 60%, transparent);
   font-family:var(--nq-cc-font, 'Mulish','Muli',system-ui,sans-serif);
   animation:nq-sheet-scrim-in 450ms var(--nimiq-ease, cubic-bezier(.25,0,0,1)) both; }
-.nq-sheet-card { box-sizing:border-box; position:relative; width:100%; max-width:none;
+.nq-sheet-card { box-sizing:border-box; position:relative; width:100%; max-width:420px;
   max-height:96%; overflow:auto; overscroll-behavior:contain;
   padding:24px 20px calc(20px + env(safe-area-inset-bottom, 0px));
   border-radius:10px 10px 0 0;
