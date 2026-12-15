@@ -91,11 +91,16 @@ export {
 // The connected address's chain history (getTransactionsByAddress), the mini wallet's history list.
 export {
   createNimHistoryReader,
+  createNimHistoryPageReader,
   parseNimTransactions,
+  parseNimTransactionPage,
   parseNimTx,
   decodeTxMessage,
   groupTxsByMonth,
+  NimHistoryHttpError,
   type ShellTx,
+  type ShellTxAccountType,
+  type NimHistoryPage,
   type HistoryFetchOptions,
   type NimHistoryReaderOptions,
   type TxMonthGroup,

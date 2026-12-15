@@ -24,6 +24,9 @@
 
 import { RPC_ENDPOINTS } from '../vendor/settlement/rpc-endpoints';
 
+/** Known Nimiq account types on a transaction's sender or recipient. */
+export type ShellTxAccountType = 'basic' | 'vesting' | 'htlc' | 'staking';
+
 /** One transaction as the mini wallet shows it. Hosts that pass their own
  *  `history.fetch` return these. */
 export interface ShellTx {
@@ -36,6 +39,10 @@ export interface ShellTx {
   counterparty: string;
   sender: string;
   recipient: string;
+  /** Account type of the sender (`fromType`), when recognised. */
+  senderType?: ShellTxAccountType;
+  /** Account type of the recipient (`toType`), when recognised. */
+  recipientType?: ShellTxAccountType;
   /** Value moved, in luna. Always non-negative; the sign comes from direction. */
   valueLuna: number;
   /** Fee in luna (paid by the sender). */
@@ -51,6 +58,29 @@ export interface ShellTx {
   failed?: boolean;
   blockNumber?: number | null;
   confirmations?: number | null;
+}
+
+/** One parsed page from getTransactionsByAddress, with row-accounting counts so
+ *  callers can tell a complete history from a partial one and advance cursors
+ *  past dropped tail rows. */
+export interface NimHistoryPage {
+  rows: ShellTx[];
+  rawCount: number;
+  droppedCount: number;
+  harmlessCount: number;
+  lastRawHash: string | null;
+}
+
+/** Non-2xx HTTP response from a history RPC node, carrying its numeric status
+ *  so callers can recognise rate limits (429) without parsing strings alone. */
+export class NimHistoryHttpError extends Error {
+  readonly status: number;
+
+  constructor(url: string, status: number) {
+    super(`nim history: ${url} answered ${status}`);
+    this.name = 'NimHistoryHttpError';
+    this.status = status;
+  }
 }
 
 export interface HistoryFetchOptions {
@@ -110,28 +140,53 @@ export function decodeTxMessage(hex: unknown): string | null {
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
-/** Pure: one RPC tx object onto ShellTx, relative to `owner`. Null for a row
- *  that is malformed, or that does not move money in or out of `owner` (a pool
- *  payout that only names the address in `relatedAddresses` adds to its stake,
- *  not to its balance, and listing it with a sign would be a wrong number). */
-export function parseNimTx(raw: unknown, owner: string): ShellTx | null {
+const ACCOUNT_TYPE_BY_NUM: readonly ShellTxAccountType[] = ['basic', 'vesting', 'htlc', 'staking'];
+const ACCOUNT_TYPES = new Set<string>(ACCOUNT_TYPE_BY_NUM);
+
+function parseAccountType(v: unknown): ShellTxAccountType | undefined {
+  if (typeof v === 'number') {
+    return Number.isInteger(v) && v >= 0 && v < ACCOUNT_TYPE_BY_NUM.length
+      ? ACCOUNT_TYPE_BY_NUM[v]
+      : undefined;
+  }
+  if (typeof v === 'string') {
+    const s = v.trim().toLowerCase();
+    if (ACCOUNT_TYPES.has(s)) return s as ShellTxAccountType;
+  }
+  return undefined;
+}
+
+function readRawHash(raw: unknown): string | null {
   if (!raw || typeof raw !== 'object') return null;
+  const h = (raw as Record<string, unknown>).hash;
+  if (typeof h !== 'string') return null;
+  const clean = h.replace(/^0x/i, '').toLowerCase();
+  return HASH.test(clean) ? clean : null;
+}
+
+type TxClassification =
+  | { kind: 'row'; tx: ShellTx }
+  | { kind: 'unrelated' }
+  | { kind: 'dropped' };
+
+function classifyNimTx(raw: unknown, owner: string): TxClassification {
+  if (!raw || typeof raw !== 'object') return { kind: 'dropped' };
   const t = raw as Record<string, unknown>;
-  const hash = typeof t.hash === 'string' ? t.hash.replace(/^0x/i, '').toLowerCase() : '';
-  if (!HASH.test(hash)) return null;
-  if (typeof t.from !== 'string' || typeof t.to !== 'string') return null;
+  const hash = readRawHash(t);
+  if (!hash) return { kind: 'dropped' };
+  if (typeof t.from !== 'string' || typeof t.to !== 'string') return { kind: 'dropped' };
   const from = compact(t.from);
   const to = compact(t.to);
-  if (!NIM_ADDRESS.test(from) || !NIM_ADDRESS.test(to)) return null;
+  if (!NIM_ADDRESS.test(from) || !NIM_ADDRESS.test(to)) return { kind: 'dropped' };
   const value = num(t.value);
-  if (value === null || value < 0) return null;
-  const fee = num(t.fee) ?? 0;
+  if (value === null || value < 0) return { kind: 'dropped' };
   const me = compact(owner);
   let direction: ShellTx['direction'];
   if (from === me && to === me) direction = 'self';
   else if (from === me) direction = 'out';
   else if (to === me) direction = 'in';
-  else return null;
+  else return { kind: 'unrelated' };
+  const fee = num(t.fee) ?? 0;
   const ts = num(t.timestamp);
   const block = num(t.blockNumber);
   const confirmations = num(t.confirmations);
@@ -151,14 +206,28 @@ export function parseNimTx(raw: unknown, owner: string): ShellTx | null {
     confirmations,
   };
   if (t.executionResult === false) tx.failed = true;
-  return tx;
+  const senderType = parseAccountType(t.fromType);
+  const recipientType = parseAccountType(t.toType);
+  if (senderType !== undefined) tx.senderType = senderType;
+  if (recipientType !== undefined) tx.recipientType = recipientType;
+  return { kind: 'row', tx };
 }
 
-/** Pure: a getTransactionsByAddress body (wrapped, or a bare array) onto
- *  ShellTx[], newest first, malformed and unrelated rows dropped, duplicate
- *  hashes kept once. Throws on an RPC error or a body that is not a list, so a
- *  failure reads as a failure and never as "no transactions". */
-export function parseNimTransactions(body: unknown, owner: string): ShellTx[] {
+/** Pure: one RPC tx object onto ShellTx, relative to `owner`. Null for a row
+ *  that is malformed, or that does not move money in or out of `owner` (a pool
+ *  payout that only names the address in `relatedAddresses` adds to its stake,
+ *  not to its balance, and listing it with a sign would be a wrong number). */
+export function parseNimTx(raw: unknown, owner: string): ShellTx | null {
+  const res = classifyNimTx(raw, owner);
+  return res.kind === 'row' ? res.tx : null;
+}
+
+/** Pure: a getTransactionsByAddress body (wrapped, or a bare array) onto a
+ *  NimHistoryPage. Accounts for every raw row in `rows`, `harmlessCount`
+ *  (duplicate hashes on this page and well-formed rows not involving `owner`),
+ *  or `droppedCount` (malformed rows). Throws on an RPC error or a body that
+ *  is not a list, so a failure reads as a failure and never as "no transactions". */
+export function parseNimTransactionPage(body: unknown, owner: string): NimHistoryPage {
   if (!body || typeof body !== 'object') throw new Error('nim history: empty rpc response');
   const env = body as { result?: unknown; error?: { message?: string } | string };
   if (env.error) {
@@ -169,29 +238,56 @@ export function parseNimTransactions(body: unknown, owner: string): ShellTx[] {
   if (r && typeof r === 'object' && !Array.isArray(r) && 'data' in (r as object)) r = (r as { data: unknown }).data;
   if (!Array.isArray(r)) throw new Error('nim history: no list in rpc response');
   const seen = new Set<string>();
-  const out: ShellTx[] = [];
+  const rows: ShellTx[] = [];
+  let harmlessCount = 0;
+  let droppedCount = 0;
   for (const raw of r) {
-    const tx = parseNimTx(raw, owner);
-    if (!tx || seen.has(tx.hash)) continue;
-    seen.add(tx.hash);
-    out.push(tx);
+    const res = classifyNimTx(raw, owner);
+    if (res.kind === 'dropped') {
+      droppedCount += 1;
+      continue;
+    }
+    if (res.kind === 'unrelated' || seen.has(res.tx.hash)) {
+      harmlessCount += 1;
+      continue;
+    }
+    seen.add(res.tx.hash);
+    rows.push(res.tx);
   }
-  return out;
+  const lastRawHash = r.length > 0 ? readRawHash(r[r.length - 1]) : null;
+  return {
+    rows,
+    rawCount: r.length,
+    droppedCount,
+    harmlessCount,
+    lastRawHash,
+  };
 }
 
-/** Build a `history.fetch`-shaped reader over a public Nimiq RPC. One request
- *  per page. */
-export function createNimHistoryReader(
-  options: NimHistoryReaderOptions = {},
-): (address: string, opts: HistoryFetchOptions) => Promise<ShellTx[]> {
+/** Pure: a getTransactionsByAddress body (wrapped, or a bare array) onto
+ *  ShellTx[], newest first, malformed and unrelated rows dropped, duplicate
+ *  hashes kept once. Throws on an RPC error or a body that is not a list, so a
+ *  failure reads as a failure and never as "no transactions". */
+export function parseNimTransactions(body: unknown, owner: string): ShellTx[] {
+  return parseNimTransactionPage(body, owner).rows;
+}
+
+interface HistoryTransport {
+  readonly urls: readonly string[];
+  readonly firstUrl: string;
+  readOne(url: string, address: string, max: number, startAt: string | null): Promise<NimHistoryPage>;
+}
+
+function createHistoryTransport(options: NimHistoryReaderOptions): HistoryTransport {
   const urls: readonly string[] =
     options.rpc === undefined ? RPC_ENDPOINTS.main : typeof options.rpc === 'string' ? [options.rpc] : options.rpc;
-  if (urls.length === 0) throw new Error('nim history: no rpc url');
+  const firstUrl = urls[0];
+  if (!firstUrl) throw new Error('nim history: no rpc url');
   const t0 = options.timeoutMs ?? 8000;
   const timeoutMs = Number.isFinite(t0) ? Math.min(Math.max(1, t0), 2_147_483_647) : 8000;
   const doFetch = options.fetchImpl ?? ((...args: Parameters<typeof fetch>) => fetch(...args));
 
-  const readOne = async (url: string, address: string, max: number, startAt: string | null): Promise<ShellTx[]> => {
+  const readOne = async (url: string, address: string, max: number, startAt: string | null): Promise<NimHistoryPage> => {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
@@ -209,20 +305,71 @@ export function createNimHistoryReader(
         if (ctrl.signal.aborted) throw new Error(`nim history: ${url} timed out after ${timeoutMs}ms`);
         throw new Error(`nim history: ${url} unreachable: ${(e as Error)?.message ?? e}`);
       }
-      if (!res.ok) throw new Error(`nim history: ${url} answered ${res.status}`);
-      return parseNimTransactions(await res.json(), address);
+      if (!res.ok) throw new NimHistoryHttpError(url, res.status);
+      return parseNimTransactionPage(await res.json(), address);
     } finally {
       clearTimeout(timer);
     }
   };
 
+  return { urls, firstUrl, readOne };
+}
+
+function normalizeFetchOpts(opts: HistoryFetchOptions): { max: number; startAt: string | null } {
+  const max = Math.max(1, Math.min(500, Math.floor(opts.max)));
+  const startAt = opts.startAt && HASH.test(opts.startAt) ? opts.startAt.toLowerCase() : null;
+  return { max, startAt };
+}
+
+/** Build a `history.fetch`-shaped reader over a public Nimiq RPC. One request
+ *  per page. */
+export function createNimHistoryReader(
+  options: NimHistoryReaderOptions = {},
+): (address: string, opts: HistoryFetchOptions) => Promise<ShellTx[]> {
+  const { urls, readOne } = createHistoryTransport(options);
+
   return async function fetchHistory(address: string, opts: HistoryFetchOptions): Promise<ShellTx[]> {
-    const max = Math.max(1, Math.min(500, Math.floor(opts.max)));
-    const startAt = opts.startAt && HASH.test(opts.startAt) ? opts.startAt.toLowerCase() : null;
+    const { max, startAt } = normalizeFetchOpts(opts);
+    const addr = spaced(address);
     let last: unknown = null;
     for (const url of urls) {
       try {
-        return await readOne(url, spaced(address), max, startAt);
+        return (await readOne(url, addr, max, startAt)).rows;
+      } catch (e) {
+        last = e;
+      }
+    }
+    throw last instanceof Error ? last : new Error('nim history: every node failed');
+  };
+}
+
+/** Build a page-counting reader over a public Nimiq RPC. Only a first page
+ *  (startAt null) may fail over across nodes; cursor pages stay on the node
+ *  that served the previous page for that address and throw if it fails. */
+export function createNimHistoryPageReader(
+  options: NimHistoryReaderOptions = {},
+): (address: string, opts: HistoryFetchOptions) => Promise<NimHistoryPage> {
+  const { urls, firstUrl, readOne } = createHistoryTransport(options);
+  const pinnedByAddress = new Map<string, string>();
+
+  return async function fetchHistoryPage(address: string, opts: HistoryFetchOptions): Promise<NimHistoryPage> {
+    const { max, startAt } = normalizeFetchOpts(opts);
+    // Reading the first page again instead would count its rows twice.
+    if (opts.startAt && startAt === null) throw new Error('nim history: startAt is not a transaction hash');
+    const key = compact(address);
+    const addr = spaced(address);
+    if (startAt !== null) {
+      const url = pinnedByAddress.get(key) ?? firstUrl;
+      const page = await readOne(url, addr, max, startAt);
+      pinnedByAddress.set(key, url);
+      return page;
+    }
+    let last: unknown = null;
+    for (const url of urls) {
+      try {
+        const page = await readOne(url, addr, max, null);
+        pinnedByAddress.set(key, url);
+        return page;
       } catch (e) {
         last = e;
       }
