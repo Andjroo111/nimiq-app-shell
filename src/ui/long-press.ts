@@ -34,7 +34,7 @@ export const LONG_PRESS_CSS = `
   width: 100%;
   height: 100%;
   min-height: inherit;
-  padding: 10px 28px;
+  padding: 10px 52px;
   border-radius: inherit;
   flex-direction: column;
   justify-content: center;
@@ -43,8 +43,7 @@ export const LONG_PRESS_CSS = `
 }
 .nq-lp-indicator {
   contain: layout paint style;
-  position: absolute;
-  left: 6px;
+  position: absolute; /* no left: it grows from the centre, as Nimiq's does */
   width: 0;
   max-height: calc(100% - 12px);
   border-radius: 999px;

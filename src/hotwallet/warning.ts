@@ -25,7 +25,7 @@ export interface HotWarningOptions {
   asset: string;
   /** True for betting apps (uses "Only bet..." instead of "Only add..."). */
   betting?: boolean;
-  /** The cap, formatted, when one is set ("100 NIM"). */
+  /** The cap, formatted ("100 NIM"). Required whenever the check carries one. */
   cap?: string;
   check: TopUpCheck;
   theme?: ShellTheme;
@@ -48,7 +48,10 @@ export const HOT_WARNING_CSS = `
 .nq-hot-limit.nq-hot-over { color:var(--nq-cc-danger, #d94432); }
 .nq-hot-go, .nq-hot-cancel { display:block; width:100%; min-height:48px; padding:12px; border-radius:500px;
   cursor:pointer; font-family:inherit; font-size:17px; font-weight:700; }
-.nq-hot-go { min-height:60px; padding:0; border:none; background:var(--nq-cc-connect-bg, var(--nimiq-blue, #1f2348)); color:var(--nq-cc-connect-fg, #fff); }
+/* Nimiq's own long press button: light blue, 60px, capitals. Not themed: its labels are always white. */
+.nq-hot-go { min-height:60px; padding:0; border:none; color:#fff; font-size:16px; line-height:1; letter-spacing:.094em;
+  text-transform:uppercase; box-shadow:0 4px 16px rgba(0,0,0,.15);
+  background:var(--nimiq-light-blue-bg, radial-gradient(100% 100% at bottom right, #265dd7, #0582ca)); }
 .nq-hot-go[disabled] { opacity:.45; cursor:default; }
 .nq-hot-cancel { margin-top:8px; border:none; background:none; color:var(--nq-cc-menu-muted, rgba(31,35,72,.6)); }
 .nq-hot-go:focus-visible, .nq-hot-cancel:focus-visible { outline:2px solid var(--nq-cc-accent, var(--nimiq-light-blue, #0582ca)); outline-offset:2px; }
@@ -59,14 +62,15 @@ export const HOT_WARNING_CSS = `
  *  resolve false. Only one sheet at a time; a second call while one is open
  *  resolves false. */
 export function confirmHotTopUp(doc: Document, i18n: I18n, opts: HotWarningOptions): Promise<boolean> {
-  if (doc.getElementById('nq-hot-scrim')) return Promise.resolve(false);
+  if (doc.getElementById('nq-hot-scrim') || opts.check.kind === 'invalid') return Promise.resolve(false);
+  if (opts.check.kind !== 'no-cap' && !opts.cap) throw new Error('confirmHotTopUp: `cap` text is required when a limit is set');
   ensureSheetStyles(doc, opts.style ?? {});
   injectStyle(HOT_STYLE_ID, HOT_WARNING_CSS, opts.style ?? {}, doc);
   const t = (k: string, p?: Record<string, string | number>): string => escapeHtml(i18n.t(k, p));
   const over = opts.check.kind === 'over';
-  const limit = opts.check.kind === 'no-cap' || !opts.cap
+  const limit = opts.check.kind === 'no-cap'
     ? t('shell.hotNoCap')
-    : over ? t('shell.hotOver', { cap: opts.cap }) : t('shell.hotLimit', { cap: opts.cap });
+    : t(over ? 'shell.hotOver' : 'shell.hotLimit', { cap: opts.cap ?? '' });
 
   const scrim = doc.createElement('div');
   scrim.id = 'nq-hot-scrim';

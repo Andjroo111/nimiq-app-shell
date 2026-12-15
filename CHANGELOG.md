@@ -3,6 +3,13 @@
 Started at v0.35.0. Earlier releases are in the git log (`release:` commits) and in
 docs/NEXT-SESSION.md.
 
+## Unreleased
+
+| Change | What it does for an app |
+|---|---|
+| Hot wallet limit and top-up sheet (Andrew, 2026-12-15) | `readHotCap` / `writeHotCap` keep the player's own limit on the device. `runHotTopUp` runs a top-up: checks the limit, shows `confirmHotTopUp`, checks again, then sends, one at a time across tabs. A damaged limit record counts as 0, so nothing is added until the player sets a new one. |
+| Press and hold button | `mountLongPress` is a port of Nimiq's LongPressButton: 3 seconds, fills from the centre. |
+
 ## v0.39.1
 
 | Change | What it does for an app |
