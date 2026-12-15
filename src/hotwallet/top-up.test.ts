@@ -111,11 +111,21 @@ describe('runHotTopUp', () => {
     expect(await run(10n)).toBe('sent');
   });
 
+  test('a later payment that lands first does not stand in for an earlier one', async () => {
+    const { state, run } = setup(200n, 50n);
+    await expect(run(50n, { send: async () => { throw new Error('timeout'); } })).rejects.toThrow();
+    expect(await run(50n)).toBe('sent'); // balance 100, the first 50 still on its way
+    expect(await run(51n)).toBe('over');
+    state.balance = 150n; // the first one lands
+    expect(await run(50n)).toBe('sent');
+  });
+
   test('no Web Locks, a full store or a damaged record: nothing is sent', async () => {
     const { state, store, run } = setup(100n, 50n);
     expect(await run(5n, { locks: null })).toBe('blocked');
     expect(await run(5n, { store: null })).toBe('blocked');
     expect(await run(5n, { store: { ...store, setItem: () => { throw new Error('quota'); } } })).toBe('blocked');
+    expect(await run(5n, { store: { ...store, setItem: () => {} } })).toBe('blocked'); // says yes, keeps nothing
     for (const bad of ['{', '{}', '[null]', '[{"u":"-5","b":"1","t":1}]']) {
       store.setItem(PENDING, bad);
       expect(await run(5n)).toBe('blocked');

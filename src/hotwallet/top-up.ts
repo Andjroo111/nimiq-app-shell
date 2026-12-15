@@ -8,6 +8,8 @@
 // A lock dies with its tab, and a send can fail after the payment went out. So
 // the amount is written down before the wallet is asked, and counts against the
 // limit until it arrives, the wallet says it never left, or a day has passed.
+// Arrival is read off the balance: if the player spends before a lost payment is
+// seen, it stays counted for that day. That can refuse a top-up, never allow one.
 
 import type { StorageLike } from '../wallet/pending-tx';
 import { checkTopUp, defaultStore, hotCapKey, readHotCap, type TopUpCheck } from './cap';
@@ -88,7 +90,8 @@ export async function runHotTopUp(o: HotTopUpOptions): Promise<TopUpResult> {
       if (e instanceof TopUpNotSent) writePending(key, store, last.pending);
       throw e;
     }
-    writePending(key, store, last.pending);
+    // This one is in the balance now, so the ones still on their way arrive above it.
+    writePending(key, store, last.pending.map((p) => ({ ...p, target: p.target + o.amount })));
     return 'sent';
   });
 }
