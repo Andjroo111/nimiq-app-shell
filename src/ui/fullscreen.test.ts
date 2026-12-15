@@ -160,4 +160,15 @@ describe('askPayFullscreen sheet', () => {
       expect(doc.getElementById('nq-fs-scrim')).toBeNull();
     });
   }
+
+  test('close button resolves "no" like Not now and removes the sheet', async () => {
+    const { doc, i18n } = setup();
+    const p = askPayFullscreen(doc, i18n);
+    const close = doc.querySelector('#nq-fs-scrim .nq-sheet-close') as HTMLButtonElement;
+    expect(close).not.toBeNull();
+    expect(close.getAttribute('aria-label')).toBe('Close');
+    close.click();
+    expect(await p).toBe('no');
+    expect(doc.getElementById('nq-fs-scrim')).toBeNull();
+  });
 });

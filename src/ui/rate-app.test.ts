@@ -653,6 +653,19 @@ describe('the sheet', () => {
     s.scrim.dispatchEvent(new Event('pointerdown', { bubbles: true }));
     expect(document.querySelector('.nq-rate-scrim')).toBeNull();
   });
+
+  test('close button dismisses the sheet and stops the refresh timer', async () => {
+    const fc = fakeClock();
+    openRateAppSheet(document, i18n(), makeWallet(), { app: 'nimiq.cool', server: SERVER, clock: fc.clock });
+    await tick(5);
+    expect(fc.timers.filter((x) => x.on)).toHaveLength(1);
+    const close = document.querySelector('.nq-rate-scrim .nq-sheet-close') as HTMLButtonElement;
+    expect(close).not.toBeNull();
+    expect(close.getAttribute('aria-label')).toBe('Close');
+    close.click();
+    expect(document.querySelector('.nq-rate-scrim')).toBeNull();
+    expect(fc.timers.filter((x) => x.on)).toHaveLength(0);
+  });
 });
 
 /** A fake clock: `every` timers fire as `advance` walks time forward, and
@@ -867,12 +880,14 @@ describe('only our own sign-in text is ever signed', () => {
 describe('strict CSP', () => {
   test('MINI_WALLET_CSS carries the rate sheet', () => {
     expect(MINI_WALLET_CSS.endsWith(RATE_SHEET_CSS)).toBe(true);
-    expect(MINI_WALLET_CSS).toContain('.nq-rate-card {');
+    expect(MINI_WALLET_CSS).toContain('.nq-sheet-card {');
+    expect(MINI_WALLET_CSS).toContain('.nq-rate-stars {');
   });
 
   test('styleNonce reaches the rate sheet style; injectStyles false creates none', () => {
     openRateAppSheet(document, i18n(), makeWallet(), { app: 'nimiq.cool', server: SERVER }, { styleNonce: 'n0nce' });
     const ids = [...document.querySelectorAll('style')].map((s) => [s.id, s.getAttribute('nonce')]);
+    expect(ids).toContainEqual(['nimiq-shell-sheet-frame-style', 'n0nce']);
     expect(ids).toContainEqual(['nimiq-shell-rate-app-style', 'n0nce']);
     document.querySelector('.nq-rate-scrim')!.remove();
     for (const s of document.querySelectorAll('style')) s.remove();

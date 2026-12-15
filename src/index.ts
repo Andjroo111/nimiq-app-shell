@@ -397,6 +397,7 @@ export {
 } from './fees/member';
 export { readNetworkYieldBps } from './fees/yield';
 export { mountFeeTable, FEE_TABLE_CSS, type FeeTableHandle, type FeeTableOptions } from './ui/fee-table';
+export { SHEET_FRAME_CSS } from './ui/sheet-frame';
 export {
   mountLongPress,
   LONG_PRESS_CSS,

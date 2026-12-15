@@ -14,6 +14,8 @@
 
 import type { I18n } from '../i18n';
 import { ensureSheetStyles } from './report-bug';
+import { sheetCloseButton, wireSheetClose } from './sheet-frame';
+import type { StyleInjection } from './style-inject';
 import { applyTheme, type ShellTheme } from './theme';
 
 export interface PayFullscreenHost {
@@ -198,27 +200,31 @@ function escapeHtml(s: string): string {
 export function askPayFullscreen(
   doc: Document,
   i18n: I18n,
-  o: { theme?: ShellTheme } = {},
+  o: { theme?: ShellTheme; style?: StyleInjection } = {},
 ): Promise<FullscreenAnswer> {
   return new Promise((resolve) => {
     const existing = doc.getElementById('nq-fs-scrim');
     if (existing) existing.remove();
-    ensureSheetStyles(doc);
+    ensureSheetStyles(doc, o.style ?? {});
     const t = (k: string) => escapeHtml(i18n.t(k));
     const scrim = doc.createElement('div');
     scrim.id = 'nq-fs-scrim';
-    scrim.className = 'nq-fb-scrim';
+    scrim.className = 'nq-sheet-scrim nq-fb-scrim';
     if (o.theme) applyTheme(scrim, o.theme);
     scrim.innerHTML = `
-    <div class="nq-fb-card" role="dialog" aria-modal="true" aria-labelledby="nq-fs-title">
-      <div class="nq-fb-head"><h2 class="nq-fb-title" id="nq-fs-title">${t('shell.fullscreenAsk')}</h2></div>
+    <div class="nq-sheet-card nq-fb-card" role="dialog" aria-modal="true" aria-labelledby="nq-fs-title">
+      ${sheetCloseButton(i18n)}
+      <div class="nq-sheet-head nq-fb-head"><h2 class="nq-sheet-title nq-fb-title" id="nq-fs-title">${t('shell.fullscreenAsk')}</h2></div>
       <div class="nq-fb-actions">
         <button type="button" class="nq-fb-cancel" data-answer="never">${t('shell.dontAskAgain')}</button>
         <button type="button" class="nq-fb-cancel" data-answer="no">${t('shell.notNow')}</button>
         <button type="button" class="nq-fb-send" data-answer="yes">${t('shell.fullscreenYes')}</button>
       </div>
     </div>`;
+    let settled = false;
     const done = (a: FullscreenAnswer) => {
+      if (settled) return;
+      settled = true;
       scrim.remove();
       doc.removeEventListener('keydown', onKey);
       resolve(a);
@@ -226,6 +232,7 @@ export function askPayFullscreen(
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') done('no');
     };
+    wireSheetClose(scrim, () => done('no'));
     scrim.addEventListener('click', (e) => {
       const a = (e.target as HTMLElement).closest?.('[data-answer]')?.getAttribute('data-answer');
       if (a === 'yes' || a === 'no' || a === 'never') done(a);
