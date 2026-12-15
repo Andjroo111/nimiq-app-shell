@@ -397,3 +397,6 @@ export {
 } from './fees/member';
 export { readNetworkYieldBps } from './fees/yield';
 export { mountFeeTable, FEE_TABLE_CSS, type FeeTableHandle, type FeeTableOptions } from './ui/fee-table';
+
+// Hot wallet: the player's own spending cap and the top-up warning (2026-12-15).
+export * from './hotwallet';

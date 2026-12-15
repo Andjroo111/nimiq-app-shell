@@ -152,4 +152,11 @@ export default {
   'shell.evmBrowserWallet': 'ब्राउज़र वॉलेट',
   'shell.evmAnyMobile': 'कोई भी मोबाइल वॉलेट',
   'shell.evmLedgerSub': 'BTC और Polygon',
+  'shell.hotTitle': "{amount} जोड़ें?",
+  'shell.hotWarn': "आपका पैसा इस ब्राउज़र में रखा है। आपके ब्राउज़र तक पहुँच रखने वाला कोई भी इसे खर्च कर सकता है, इसलिए आपके फंड जोखिम में हैं। कम रखें और जो ज़रूरी नहीं है उसे निकाल लें।",
+  'shell.hotNoCap': "कोई खर्च सीमा तय नहीं है।",
+  'shell.hotLimit': "आपकी सीमा: {cap}",
+  'shell.hotOver': "यह आपकी {cap} की सीमा से ज़्यादा है।",
+  'shell.hotGo': "फंड जोड़ें",
+  'shell.hotCancel': "रद्द करें",
 } as const;

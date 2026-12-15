@@ -152,4 +152,11 @@ export default {
   'shell.evmBrowserWallet': 'Walat na burauza',
   'shell.evmAnyMobile': 'Kowane walat na wayar hannu',
   'shell.evmLedgerSub': 'BTC da Polygon',
+  'shell.hotTitle': "Ƙara {amount}?",
+  'shell.hotWarn': "Kuɗinka suna cikin wannan burauza. Duk wanda ya sami damar shiga burauzarka zai iya kashe su, don haka kuɗinka suna cikin haɗari. Ka sa kaɗan kuma ka cire abin da ba ka buƙata.",
+  'shell.hotNoCap': "Babu iyakar kashewa.",
+  'shell.hotLimit': "Iyakarka: {cap}",
+  'shell.hotOver': "Wannan ya wuce iyakarka ta {cap}.",
+  'shell.hotGo': "Ƙara kuɗi",
+  'shell.hotCancel': "Soke",
 } as const;

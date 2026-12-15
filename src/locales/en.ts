@@ -152,4 +152,11 @@ export default {
   'shell.evmBrowserWallet': 'Browser wallet',
   'shell.evmAnyMobile': 'Any mobile wallet',
   'shell.evmLedgerSub': 'BTC and Polygon',
+  'shell.hotTitle': "Add {amount}?",
+  'shell.hotWarn': "Your money is held in this browser. Anyone with access to your browser can spend it, so your funds are at risk. Keep it small and withdraw what you don't need.",
+  'shell.hotNoCap': "No spending limit set.",
+  'shell.hotLimit': "Your limit: {cap}",
+  'shell.hotOver': "This passes your limit of {cap}.",
+  'shell.hotGo': "Add funds",
+  'shell.hotCancel': "Cancel",
 } as const;

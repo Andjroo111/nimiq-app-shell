@@ -151,4 +151,11 @@ export default {
   'shell.evmBrowserWallet': 'Portefeuille du navigateur',
   'shell.evmAnyMobile': 'Tout portefeuille mobile',
   'shell.evmLedgerSub': 'BTC et Polygon',
+  'shell.hotTitle': "Ajouter {amount} ?",
+  'shell.hotWarn': "Ton argent est conservé dans ce navigateur. Toute personne ayant accès à ton navigateur peut le dépenser, tes fonds sont donc en danger. Garde peu et retire ce dont tu n'as pas besoin.",
+  'shell.hotNoCap': "Aucune limite de dépense.",
+  'shell.hotLimit': "Ta limite : {cap}",
+  'shell.hotOver': "Cela dépasse ta limite de {cap}.",
+  'shell.hotGo': "Ajouter des fonds",
+  'shell.hotCancel': "Annuler",
 } as const;

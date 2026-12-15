@@ -155,4 +155,11 @@ export default {
   'shell.evmBrowserWallet': 'Wallet ng browser',
   'shell.evmAnyMobile': 'Anumang mobile wallet',
   'shell.evmLedgerSub': 'BTC at Polygon',
+  'shell.hotTitle': "Magdagdag ng {amount}?",
+  'shell.hotWarn': "Nakatago ang pera mo sa browser na ito. Kahit sino na may access sa browser mo ay puwedeng gumastos nito, kaya nasa panganib ang pondo mo. Panatilihing maliit at i-withdraw ang hindi mo kailangan.",
+  'shell.hotNoCap': "Walang nakatakdang limitasyon sa paggastos.",
+  'shell.hotLimit': "Ang limitasyon mo: {cap}",
+  'shell.hotOver': "Lampas ito sa limitasyon mong {cap}.",
+  'shell.hotGo': "Magdagdag ng pondo",
+  'shell.hotCancel': "Kanselahin",
 } as const;

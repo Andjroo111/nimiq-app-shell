@@ -151,4 +151,11 @@ export default {
   'shell.evmBrowserWallet': 'Cartera del navegador',
   'shell.evmAnyMobile': 'Cualquier cartera móvil',
   'shell.evmLedgerSub': 'BTC y Polygon',
+  'shell.hotTitle': "¿Añadir {amount}?",
+  'shell.hotWarn': "Tu dinero está guardado en este navegador. Cualquiera con acceso a tu navegador puede gastarlo, así que tus fondos están en riesgo. Mantén poco y retira lo que no necesites.",
+  'shell.hotNoCap': "Sin límite de gasto.",
+  'shell.hotLimit': "Tu límite: {cap}",
+  'shell.hotOver': "Esto supera tu límite de {cap}.",
+  'shell.hotGo': "Añadir fondos",
+  'shell.hotCancel': "Cancelar",
 } as const;

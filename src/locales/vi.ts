@@ -152,4 +152,11 @@ export default {
   'shell.evmBrowserWallet': 'Ví trình duyệt',
   'shell.evmAnyMobile': 'Mọi ví di động',
   'shell.evmLedgerSub': 'BTC và Polygon',
+  'shell.hotTitle': "Thêm {amount}?",
+  'shell.hotWarn': "Tiền của bạn được giữ trong trình duyệt này. Bất kỳ ai truy cập được trình duyệt của bạn đều có thể tiêu nó, nên tiền của bạn đang gặp rủi ro. Chỉ giữ ít và rút phần bạn không cần.",
+  'shell.hotNoCap': "Chưa đặt hạn mức chi tiêu.",
+  'shell.hotLimit': "Hạn mức của bạn: {cap}",
+  'shell.hotOver': "Khoản này vượt hạn mức {cap} của bạn.",
+  'shell.hotGo': "Nạp tiền",
+  'shell.hotCancel': "Hủy",
 } as const;

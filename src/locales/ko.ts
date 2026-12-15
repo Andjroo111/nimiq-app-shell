@@ -152,4 +152,11 @@ export default {
   'shell.evmBrowserWallet': '브라우저 지갑',
   'shell.evmAnyMobile': '모든 모바일 지갑',
   'shell.evmLedgerSub': 'BTC 및 Polygon',
+  'shell.hotTitle': "{amount}을(를) 추가할까요?",
+  'shell.hotWarn': "돈은 이 브라우저에 보관됩니다. 브라우저에 접근할 수 있는 사람은 누구나 쓸 수 있으므로 자금이 위험합니다. 소액만 두고 필요 없는 금액은 출금하세요.",
+  'shell.hotNoCap': "지출 한도가 설정되지 않았습니다.",
+  'shell.hotLimit': "내 한도: {cap}",
+  'shell.hotOver': "{cap} 한도를 넘습니다.",
+  'shell.hotGo': "자금 추가",
+  'shell.hotCancel': "취소",
 } as const;

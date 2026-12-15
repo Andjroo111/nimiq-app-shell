@@ -152,4 +152,11 @@ export default {
   'shell.evmBrowserWallet': 'Dompet browser',
   'shell.evmAnyMobile': 'Dompet seluler apa pun',
   'shell.evmLedgerSub': 'BTC dan Polygon',
+  'shell.hotTitle': "Tambah {amount}?",
+  'shell.hotWarn': "Uangmu disimpan di browser ini. Siapa pun yang punya akses ke browsermu bisa membelanjakannya, jadi danamu berisiko. Simpan sedikit saja dan tarik yang tidak kamu perlukan.",
+  'shell.hotNoCap': "Belum ada batas pengeluaran.",
+  'shell.hotLimit': "Batasmu: {cap}",
+  'shell.hotOver': "Ini melewati batasmu sebesar {cap}.",
+  'shell.hotGo': "Tambah dana",
+  'shell.hotCancel': "Batal",
 } as const;

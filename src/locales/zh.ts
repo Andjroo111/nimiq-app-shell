@@ -155,4 +155,11 @@ export default {
   'shell.evmBrowserWallet': '浏览器钱包',
   'shell.evmAnyMobile': '任何手机钱包',
   'shell.evmLedgerSub': 'BTC 和 Polygon',
+  'shell.hotTitle': "添加 {amount}？",
+  'shell.hotWarn': "你的资金保存在此浏览器中。任何能访问你浏览器的人都可以花掉它，因此你的资金有风险。只放少量，不需要的请提取。",
+  'shell.hotNoCap': "未设置消费上限。",
+  'shell.hotLimit': "你的上限：{cap}",
+  'shell.hotOver': "这超过了你 {cap} 的上限。",
+  'shell.hotGo': "添加资金",
+  'shell.hotCancel': "取消",
 } as const;

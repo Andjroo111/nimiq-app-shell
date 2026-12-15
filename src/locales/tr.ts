@@ -155,4 +155,11 @@ export default {
   'shell.evmBrowserWallet': 'Tarayıcı cüzdanı',
   'shell.evmAnyMobile': 'Herhangi bir mobil cüzdan',
   'shell.evmLedgerSub': 'BTC ve Polygon',
+  'shell.hotTitle': "{amount} eklensin mi?",
+  'shell.hotWarn': "Paran bu tarayıcıda tutuluyor. Tarayıcına erişimi olan herkes onu harcayabilir, yani fonların risk altında. Az tut ve ihtiyacın olmayanı çek.",
+  'shell.hotNoCap': "Harcama limiti ayarlanmadı.",
+  'shell.hotLimit': "Limitin: {cap}",
+  'shell.hotOver': "Bu, {cap} limitini aşıyor.",
+  'shell.hotGo': "Para ekle",
+  'shell.hotCancel': "İptal",
 } as const;
