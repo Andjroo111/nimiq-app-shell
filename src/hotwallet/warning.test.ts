@@ -18,15 +18,16 @@ describe('hot wallet top-up warning', () => {
   test('shows the warning every time and resolves true only on Add funds', async () => {
     const { doc, i18n, $ } = setup();
     const p = confirmHotTopUp(doc, i18n, { amount: '25 NIM', cap: '100 NIM', check: checkTopUp(10n, 25n, cap) });
-    expect($('#nq-hot-title')?.textContent).toBe('Add 25 NIM?');
-    expect($('#nq-hot-warn')?.textContent).toContain('Anyone with access to your browser can spend it');
-    expect($('#nq-hot-limit')?.textContent).toBe('Your limit: 100 NIM');
+    expect($('#nq-hot-title')?.textContent).toBe('Add 25 NIM to your hot wallet?');
+    expect($('#nq-hot-warn')?.textContent).toBe('Anyone using this browser can spend it. Closing the browser loses nothing: your main wallet restores it.');
+    expect($('#nq-hot-own')?.textContent).toBe('Only you hold these funds. We cannot recover them.');
+    expect($('#nq-hot-limit')?.textContent).toBe('Your limit: 100 NIM. Change it in Settings.');
     $('#nq-hot-go')!.click();
     expect(await p).toBe(true);
     expect($('#nq-hot-scrim')).toBeNull();
     // the next top-up warns again: nothing is remembered
     const again = confirmHotTopUp(doc, i18n, { amount: '1 NIM', check: checkTopUp(0n, 1n, null) });
-    expect($('#nq-hot-limit')?.textContent).toBe('No spending limit set.');
+    expect($('#nq-hot-limit')?.textContent).toBe('No limit set. Set one in Settings.');
     $('#nq-hot-cancel')!.click();
     expect(await again).toBe(false);
   });
@@ -68,6 +69,7 @@ describe('hot wallet top-up warning', () => {
     const { doc, i18n, $ } = setup('de');
     const p = confirmHotTopUp(doc, i18n, { amount: '5 NIM', check: checkTopUp(0n, 5n, null) });
     expect($('#nq-hot-warn')?.textContent).toContain('Browser');
+    expect($('#nq-hot-own')?.textContent).toBe('Nur du hältst dieses Guthaben. Wir können es nicht wiederherstellen.');
     expect($('#nq-hot-go')?.textContent).toBe('Guthaben hinzufügen');
     $('#nq-hot-cancel')!.click();
     await p;
