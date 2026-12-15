@@ -64,6 +64,7 @@ export const SHEET_FRAME_CSS = `
   background:var(--nq-cc-menu-bg, #fff); color:var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348));
   box-shadow:var(--nq-cc-menu-shadow, 0 4px 28px rgba(0,0,0,.11));
   animation:nq-sheet-slide-up 450ms var(--nimiq-ease, cubic-bezier(.25,0,0,1)) both; }
+.nq-sheet-card *, .nq-sheet-card *::before, .nq-sheet-card *::after { box-sizing:border-box; }
 .nq-sheet-head { box-sizing:border-box; display:flex; align-items:center; justify-content:center; gap:8px;
   margin:0 0 16px; padding-inline:40px; }
 .nq-sheet-head svg { display:block; width:22px; height:22px; flex:none; }
