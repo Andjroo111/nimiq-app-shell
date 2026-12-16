@@ -3,6 +3,12 @@
 Started at v0.35.0. Earlier releases are in the git log (`release:` commits) and in
 docs/NEXT-SESSION.md.
 
+## Unreleased
+
+| Change | What it does for an app |
+|---|---|
+| Dead mainnet fallback node dropped | `rpc.mainnet.nimiq.network` no longer exists, so a failed read now reports the real error from `rpc.nimiqwatch.com` sooner. There is no second mainnet node until a working one is chosen. |
+
 ## v0.41.0
 
 | Change | What it does for an app |

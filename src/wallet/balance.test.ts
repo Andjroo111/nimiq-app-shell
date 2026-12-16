@@ -99,13 +99,23 @@ describe('createNimBalanceReader failover', () => {
   const ok = (balance: number) =>
     new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: { data: { balance } } }), { status: 200 });
 
-  test('the default list starts at DEFAULT_NIM_RPC and fails over to the next node', async () => {
+  test('the default list is one node, and its own error is the one reported', async () => {
+    const seen: string[] = [];
+    const impl = (async (url: string) => {
+      seen.push(url);
+      return new Response('', { status: 502 });
+    }) as unknown as typeof fetch;
+    await expect(createNimBalanceReader({ fetchImpl: impl })(A_SPACED)).rejects.toThrow('502');
+    expect(new Set(seen)).toEqual(new Set([DEFAULT_NIM_RPC]));
+  });
+
+  test('a list fails over from its first node to the next', async () => {
     const seen: string[] = [];
     const impl = (async (url: string) => {
       seen.push(url);
       return url === DEFAULT_NIM_RPC ? new Response('', { status: 502 }) : ok(5);
     }) as unknown as typeof fetch;
-    expect(await createNimBalanceReader({ fetchImpl: impl })(A_SPACED)).toBe(5);
+    expect(await createNimBalanceReader({ rpc: [DEFAULT_NIM_RPC, 'https://backup'], fetchImpl: impl })(A_SPACED)).toBe(5);
     expect(seen[0]).toBe(DEFAULT_NIM_RPC);
     expect(seen).toHaveLength(2);
   });
