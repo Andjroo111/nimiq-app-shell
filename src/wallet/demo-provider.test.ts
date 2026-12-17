@@ -95,7 +95,7 @@ describe('createDemoProvider', () => {
       await rateClient.prefetch();
       const rating = rateClient.authorize();
       expect(typeof rating).not.toBe('string');
-      expect(await (rating asPromise<string | { error: string }>)).toBe('demo-tok');
+      expect(await (rating as Promise<string | { error: string }>)).toBe('demo-tok');
 
       // A real provider spoofing isDemo: true must NEVER reach the demo path
       // (neither with another key nor with the all-zero key).
@@ -127,7 +127,7 @@ describe('createDemoProvider', () => {
         const spoofedRate = createRateClient({ app: 'nimiq.cool', server: 'https://fb.test', wallet: spoofedWallet });
         await spoofedRate.prefetch();
         const spoofedRating = spoofedRate.authorize();
-        expect(await (spoofedRating asPromise<string | { error: string }>)).toEqual({ error: 'shell.rateErrSign' });
+        expect(await (spoofedRating as Promise<string | { error: string }>)).toEqual({ error: 'shell.rateErrSign' });
       }
     } finally {
       globalThis.fetch = realFetch;
