@@ -1090,6 +1090,7 @@ button.nq-cc-name:focus-visible { outline:2px solid var(--nq-cc-accent, var(--ni
 .nq-cc-send-error:empty { display:none; }
 .nq-cc-send-done { display:none; flex-direction:column; align-items:center; gap:6px;
   padding:16px 0 10px; color:var(--nq-cc-success, #13b59d); font-size:14px; font-weight:700; }
+.nq-cc-send-done.nq-cc-unsure { color:var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348)); }
 .nq-cc-view-send.nq-cc-sent .nq-cc-send-body { display:none; }
 .nq-cc-view-send.nq-cc-sent .nq-cc-send-done { display:flex; }
 .nq-cc-send-pending { max-width:240px; text-align:center; }
@@ -2706,7 +2707,10 @@ export function mountMiniWallet(
   let deferredAccountChange = false;
   let sendStaleAccount = false;
   let sentCloseTimer: ReturnType<typeof setTimeout> | undefined;
-  let unconfirmedSend: { recipient: string; amountLuna: number } | null = null;
+  // Recipients whose last payment has no known outcome, for this page. Only a
+  // payment that went out clears one: a cancelled or failed retry says nothing
+  // about the first payment.
+  const unconfirmedRecipients = new Set<string>();
 
   // ---- step two: how much -------------------------------------------------
   viewHeader(viewSend, 'shell.setAmount', () => {
@@ -2902,7 +2906,7 @@ export function mountMiniWallet(
 
   function renderSendHint(): void {
     const recipient = compactRecipient();
-    if (unconfirmedSend && recipient && unconfirmedSend.recipient === recipient) {
+    if (recipient && unconfirmedRecipients.has(recipient)) {
       availableHint.textContent = i18n.t('shell.sendUnconfirmed');
       return;
     }
@@ -2999,6 +3003,7 @@ export function mountMiniWallet(
     } else if (!sendDoneTick.parentNode) {
       sendDone.prepend(sendDoneTick);
     }
+    sendDone.classList.toggle('nq-cc-unsure', kind === 'unconfirmed');
     sendDoneLabel.hidden = kind !== 'sent';
     sendPendingLabel.hidden = kind === 'sent';
     if (kind !== 'sent') {
@@ -3035,10 +3040,10 @@ export function mountMiniWallet(
   }
 
   /** Outcome is unknown: warn without tick or "Sent", keep the message open
-   *  until closed, clear the fields, and remember the recipient/amount in memory
+   *  until closed, clear the fields, and remember the recipient in memory
    *  for this page. */
-  function markUnconfirmed(compact: string, amountLuna: number): void {
-    unconfirmedSend = { recipient: compact, amountLuna };
+  function markUnconfirmed(compact: string): void {
+    unconfirmedRecipients.add(compact);
     showSendOutcome('unconfirmed');
     writeRecipient('');
     amountInput.value = '';
@@ -3066,10 +3071,7 @@ export function mountMiniWallet(
     sendConfirm.textContent = i18n.t('shell.sending');
     let keepSendOpen = false;
     const forgetUnconfirmed = () => {
-      if (unconfirmedSend?.recipient === compact) {
-        unconfirmedSend = null;
-        renderSendHint();
-      }
+      if (unconfirmedRecipients.delete(compact)) renderSendHint();
     };
     try {
       const message = messageInput.value.trim();
@@ -3085,7 +3087,7 @@ export function mountMiniWallet(
       } else {
         // An empty wallet answer (no result or no hash/serializedTx) may still
         // have broadcast: treat it as an unknown outcome, not a silent close.
-        markUnconfirmed(compact, valueLuna);
+        markUnconfirmed(compact);
         keepSendOpen = true;
       }
     } catch (err) {
@@ -3100,16 +3102,14 @@ export function mountMiniWallet(
           forgetUnconfirmed();
           markSent(spaced, true, sender);
         } else {
-          markUnconfirmed(compact, valueLuna);
+          markUnconfirmed(compact);
         }
         keepSendOpen = true;
       } else if (outcome.state === 'failed') {
-        forgetUnconfirmed();
         const f = describeSendFailure(err);
         sendError.textContent = i18n.t(f.hintKey ?? 'shell.sendFailed');
         keepSendOpen = true;
       } else {
-        forgetUnconfirmed();
         sendError.textContent = '';
       }
     } finally {

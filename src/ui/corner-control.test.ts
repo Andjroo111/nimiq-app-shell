@@ -2959,6 +2959,52 @@ describe('unknown-outcome wording, Hub cases, memory warning, empty answers, and
     }
   });
 
+  test('remembers every unconfirmed recipient, also after a cancelled or failed retry', async () => {
+    let nextReply: () => Promise<{ serializedTx: string; hash: string }> =
+      () => Promise.reject('Connection was closed');
+    const m = mountHub({ checkout: () => nextReply() });
+    const back = () => (m.host.querySelector('.nq-cc-view-send .nq-cc-back') as HTMLElement).click();
+    const send = async (to: string) => {
+      m.openSendTo(to, '2');
+      m.button().click();
+      await settle();
+    };
+    try {
+      await send(B);
+      // Not the success green: nothing is known to have worked.
+      expect(m.viewSend().querySelector('.nq-cc-send-done')!.classList.contains('nq-cc-unsure')).toBe(true);
+      back();
+      await send(C);
+      back();
+
+      // B is still remembered after C also went unconfirmed.
+      for (const reply of ['CANCELED', 'Failed to open popup']) {
+        nextReply = () => Promise.reject(new Error(reply));
+        m.openSendTo(B, '2');
+        expect(m.hintText()).toBe(UNCONFIRMED);
+        m.button().click();
+        await settle();
+        if (m.root().classList.contains('nq-cc-show-send')) back();
+      }
+      m.openSendTo(B);
+      expect(m.hintText()).toBe(UNCONFIRMED);
+      back();
+
+      // A payment that went out clears B only.
+      nextReply = async () => ({ serializedTx: 'ser-ok', hash: 'a'.repeat(64) });
+      await send(B);
+      expect(m.viewSend().querySelector('.nq-cc-send-done')!.classList.contains('nq-cc-unsure')).toBe(false);
+      back();
+      m.openSendTo(B);
+      expect(m.hintText()).not.toContain(UNCONFIRMED);
+      back();
+      m.openSendTo(C);
+      expect(m.hintText()).toBe(UNCONFIRMED);
+    } finally {
+      m.destroy();
+    }
+  });
+
   test('empty wallet answers (no result, empty hash) are unknown outcomes and clear fields', async () => {
     for (const [label, empty] of [
       ['undefined result', undefined],
