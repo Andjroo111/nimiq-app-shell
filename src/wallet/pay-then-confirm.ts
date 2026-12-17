@@ -14,6 +14,7 @@
 // the caller can persist the raw handle (see createPendingTxStore).
 
 import { describeWalletError } from './outcome';
+import { isValidityWindowError } from './validity';
 
 export type ConfirmAttempt = { status: 'ok' } | { status: 'pending'; progress?: string } | { status: 'fail'; error?: string };
 
@@ -28,25 +29,28 @@ export type PayThenConfirmResult =
   | { state: 'pending'; handle: string | null; message: string };
 
 // After send() has been called, a broad keyword match is not enough: "connection
-// aborted", "WebView closed" or a timeout can all follow a broadcast. Only an
-// unmistakable user refusal is `cancelled`, only a refusal that can only happen
-// before signing is `failed`; everything else is `pending` (outcome unknown).
+// aborted", "WebView closed", "No wallet response received", "Not connected to
+// the network", "user session closed" or a timeout can all follow a broadcast.
+// Only an unmistakable user refusal is `cancelled`, only a refusal that can only
+// happen before signing is `failed`; everything else is `pending` (outcome unknown).
 const EXPLICIT_USER_REFUSAL =
-  /\buser\b[^.]{0,40}\b(reject(?:ed)?|denied|deny|cancell?ed|cancel|declin(?:ed|e)?|dismiss(?:ed)?)\b|\b(reject(?:ed)?|denied|cancell?ed|declined)\s+by\s+(?:the\s+)?user\b/i;
+  /\buser\b[^.]{0,40}\b(reject(?:ed)?|denied|deny|cancell?ed|cancel|declin(?:ed|e)?|dismiss(?:ed)?)\b|\b(reject(?:ed)?|denied|cancell?ed|declined)\s+by\s+(?:the\s+)?user\b|\buser\s+closed(?:\s+(?:the|this))?\s+(?:popup|sheet|dialog|window|modal|prompt)\b|\b(?:popup|sheet|dialog|window|modal|prompt)\s+closed\s+by\s+(?:the\s+)?user\b/i;
 const BARE_REFUSAL =
-  /^\s*(request\s+)?(rejected|cancell?ed|denied)\s*\.?\s*$|\buser\b[^.]{0,40}\bclosed\b|action_rejected|\b4001\b/i;
-// Any text saying the transaction was sent, broadcast or is pending always
-// stays locked, unless explicitly negated (e.g. "no transaction was sent",
-// "could not be sent", "was not broadcast") or referring to a "pending request"
-// rather than the payment itself. Stripping only those safe phrases before
-// checking ensures text holding both a negated and a plain statement still
-// stays locked.
+  /^\s*(request\s+)?(rejected|cancell?ed|denied)\s*\.?\s*$|action_rejected|\b4001\b/i;
+// Any text saying the transaction was sent, broadcast, submitted, relayed,
+// partly/partially processed, went through or is pending always stays locked,
+// unless explicitly negated (e.g. "no transaction was sent", "could not be sent",
+// "was not broadcast", "not submitted", "nothing was submitted") or referring to
+// a "pending request" rather than the payment itself. Stripping only those safe
+// phrases before checking ensures text holding both a negated and a plain
+// statement still stays locked.
 const NEGATED_SENT =
-  /\b(?:no\s+(?:transaction|tx|payment|transfer|funds)(?:\s+(?:was|were|has\s+been|have\s+been|could\s+be|can\s+be))?|nothing(?:\s+(?:was|has\s+been))?|not(?:\s+(?:yet|been))?|never(?:\s+(?:was|were|been|has\s+been))?|(?:was|were|is|are)\s+not(?:\s+yet)?|(?:wasn|weren|isn|aren)['’]t(?:\s+yet)?|(?:has|have)\s+not\s+been|(?:hasn|haven)['’]t\s+been|(?:could|can)\s+not\s+be|(?:couldn|can)['’]t\s+be|cannot\s+be)\s+(?:sent|broadcast(?:ed)?)\b/gi;
+  /\b(?:no\s+(?:transaction|tx|payment|transfer|funds)(?:\s+(?:was|were|has\s+been|have\s+been|could\s+be|can\s+be))?|nothing(?:\s+(?:was|has\s+been))?|not(?:\s+(?:yet|been))?|never(?:\s+(?:was|were|been|has\s+been))?|(?:was|were|is|are)\s+not(?:\s+yet)?|(?:wasn|weren|isn|aren)['’]t(?:\s+yet)?|(?:has|have)\s+not\s+been|(?:hasn|haven)['’]t\s+been|(?:could|can)\s+not\s+be|(?:couldn|can)['’]t\s+be|cannot\s+be)\s+(?:sent|broadcast(?:ed)?|submitted|relayed|went\s+through)\b/gi;
 const PENDING_REQUEST = /\bpending\s+requests?\b/gi;
-const MAY_HAVE_SENT = /\b(?:sent|broadcast(?:ed|ing)?|pending)\b/i;
+const MAY_HAVE_SENT =
+  /\b(?:sent|broadcast(?:ed|ing)?|pending|submitted|partly|partially|relayed|went\s+through)\b/i;
 const PRE_SIGN_REFUSAL =
-  /\binsufficient (balance|funds)\b|\binvalid (recipient|address|amount|value)\b|\bno (provider|wallet)\b|\bnot installed\b|\bnot connected\b|\bamount (must|should) be\b|\bnothing was sent\b|\bconnect a wallet before (paying|sending)\b/i;
+  /\binsufficient (?:balance|funds|spendable|available)\b|\bvalue exceeds balance\b|\bbalance (?:is )?(?:still )?unconfirmed\b|\binvalid (?:recipient|address|amount|value)\b|\bno (?:wallet|provider) (?:found|connected|available|installed)\b|\b(?:wallet|provider) (?:is )?not connected\b|\bnot installed\b|\bamount (?:must|should) be\b|\bnothing was (?:sent|submitted)\b|\bconnect a wallet before (?:paying|sending)\b/i;
 const REFUSAL_TYPES = new Set([
   'USER_REJECTED',
   'PERMISSION_DENIED',
@@ -97,7 +101,8 @@ function inspectCodeAndType(
   return { hasTypeOrCode, isRefusal };
 }
 
-function sendErrorOutcome(e: unknown): PayThenConfirmResult {
+/** Internal classifier shared with the mini-wallet send sheet so both paths agree. */
+export function sendErrorOutcome(e: unknown): PayThenConfirmResult {
   const err = describeWalletError(e);
   if (err.kind === 'pending') return { state: 'pending', handle: null, message: err.message };
   if (mentionsSentOrPending(err.message) || hasSentOrPendingText(e)) {
@@ -110,7 +115,9 @@ function sendErrorOutcome(e: unknown): PayThenConfirmResult {
   if (!hasTypeOrCode && BARE_REFUSAL.test(err.message)) {
     return { state: 'cancelled' };
   }
-  if (PRE_SIGN_REFUSAL.test(err.message)) return { state: 'failed', error: err.message };
+  if (PRE_SIGN_REFUSAL.test(err.message) || isValidityWindowError(e)) {
+    return { state: 'failed', error: err.message };
+  }
   return { state: 'pending', handle: null, message: `outcome unknown: ${err.message}` };
 }
 

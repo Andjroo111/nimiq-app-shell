@@ -29,6 +29,7 @@
 import type { I18n } from '../i18n';
 import type { Wallet } from '../wallet';
 import { describeSendFailure } from '../wallet/send-hint';
+import { sendErrorOutcome } from '../wallet/pay-then-confirm';
 import { FEATURED_LANGUAGES, type ShellLanguage } from '../locales';
 import { buildFlagHex } from './flag-hex';
 import { fmtNim, fmtNimBalance, fmtFiat, lunaToNim, nimToLuna } from '../format/nim';
@@ -2656,7 +2657,7 @@ export function mountMiniWallet(
 
   // ---- step two: how much -------------------------------------------------
   viewHeader(viewSend, 'shell.setAmount', () => {
-    if (sendStaleAccount || sendInFlight) { closeSend(); return; }
+    if (sendStaleAccount || sendInFlight || viewSend.classList.contains('nq-cc-sent')) { closeSend(); return; }
     // Back goes to the address step, NOT out of the flow: an amount you want
     // to change is a different correction from a recipient you want to change,
     // and losing the address to fix a typo in the number is the worst of both.
@@ -2980,16 +2981,17 @@ export function mountMiniWallet(
         closeSend();
       }
     } catch (err) {
-      // A user closing the wallet dialog is a normal outcome, not an error.
-      // A failure with a known, harmless cause (balance still confirming,
-      // wallet syncing, expired window) says what to do (recon W-261009-97).
-      const f = describeSendFailure(err);
+      // One classifier for both payThenConfirm and the send sheet: anything
+      // that could have happened after signing gets the pending view so a
+      // second tap cannot pay twice.
+      const outcome = sendErrorOutcome(err);
       // The hint replaces the generic line: it already says what went wrong,
       // and joining two sentences breaks punctuation in zh, ko and hi.
-      if (f.kind === 'pending') {
+      if (outcome.state === 'pending') {
         markSent(spaced, true, sender);
         keepSendOpen = true;
-      } else if (f.kind !== 'cancelled') {
+      } else if (outcome.state === 'failed') {
+        const f = describeSendFailure(err);
         sendError.textContent = i18n.t(f.hintKey ?? 'shell.sendFailed');
         keepSendOpen = true;
       } else {
