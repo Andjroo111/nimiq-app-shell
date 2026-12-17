@@ -301,6 +301,14 @@ export function validateFeedbackInput(input: FeedbackInput): string | null {
   return null;
 }
 
+const SAFE_MAILTO_RE = /^mailto:[^\s\x00-\x1f\x7f]+$/i;
+
+function safeMailto(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  return SAFE_MAILTO_RE.test(trimmed) ? trimmed : undefined;
+}
+
 /** POST the payload. Uses `globalThis.fetch` so tests can stub it. 2xx →
  *  `{ ok: true }`. Non-2xx → `{ ok: false, error, fallbackMailto? }`. A thrown
  *  fetch (offline) surfaces as a result too — callers never see an exception. */
@@ -327,18 +335,27 @@ export async function submitFeedback(
     return { ok: false, status: 0, error: e instanceof Error ? e.message : String(e) };
   }
 
-  let body: { error?: string; fallbackMailto?: string; issueNumber?: number } = {};
+  let body: Record<string, unknown> = {};
   try {
-    body = (await res.json()) as typeof body;
+    const parsed: unknown = await res.json();
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      body = parsed as Record<string, unknown>;
+    }
   } catch {
     /* not JSON — fall through with an empty body */
   }
-  if (res.ok) return { ok: true, status: res.status, issueNumber: body.issueNumber };
+  if (res.ok) {
+    return {
+      ok: true,
+      status: res.status,
+      issueNumber: typeof body.issueNumber === 'number' ? body.issueNumber : undefined,
+    };
+  }
   return {
     ok: false,
     status: res.status,
-    error: body.error ?? `Server returned ${res.status}.`,
-    fallbackMailto: body.fallbackMailto,
+    error: typeof body.error === 'string' && body.error ? body.error : `Server returned ${res.status}.`,
+    fallbackMailto: safeMailto(body.fallbackMailto),
   };
 }
 
@@ -586,10 +603,16 @@ export function openReportBugSheet(
     }
     // Failed: keep the sheet and the user's text; offer email when the server
     // hands back a mailto (its channel isn't configured yet).
-    const msg = result.error ?? t('shell.fbFailed');
-    errEl.innerHTML = result.fallbackMailto
-      ? `${escapeHtml(msg)} <a href="${escapeHtml(result.fallbackMailto)}">${escapeHtml(t('shell.fbFailEmail'))}</a>`
-      : escapeHtml(msg);
+    const msg = typeof result.error === 'string' && result.error ? result.error : t('shell.fbFailed');
+    errEl.textContent = msg;
+    const mailto = safeMailto(result.fallbackMailto);
+    if (mailto) {
+      errEl.appendChild(doc.createTextNode(' '));
+      const a = doc.createElement('a');
+      a.href = mailto;
+      a.textContent = t('shell.fbFailEmail');
+      errEl.appendChild(a);
+    }
     errEl.style.display = 'block';
   });
 }

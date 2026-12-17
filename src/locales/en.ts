@@ -106,6 +106,7 @@ export default {
   'shell.hintSyncing': 'Your wallet is still syncing. Try again in a moment.',
   'shell.hintExpired': 'The payment expired before it was sent. Nothing left your wallet. Try again.',
   'shell.sendPending': 'Sent. Still confirming, so don\'t send it again.',
+  'shell.sendUnconfirmed': 'We could not confirm this payment. Check your history before sending again.',
   // balance split and transaction history
   'shell.staked': 'Staked',
   'shell.transactions': 'Transactions',

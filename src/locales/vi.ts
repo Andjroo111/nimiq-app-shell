@@ -106,6 +106,7 @@ export default {
   'shell.hintSyncing': 'Ví của bạn vẫn đang đồng bộ. Hãy thử lại sau giây lát.',
   'shell.hintExpired': 'Khoản thanh toán đã hết hạn trước khi được gửi. Không có gì rời khỏi ví của bạn. Hãy thử lại.',
   'shell.sendPending': 'Đã gửi. Vẫn đang xác nhận, đừng gửi lại.',
+  'shell.sendUnconfirmed': 'Không thể xác nhận khoản thanh toán này. Hãy kiểm tra lịch sử trước khi gửi lại.',
   // balance split and transaction history
   "shell.staked": "Đã stake",
   "shell.transactions": "Giao dịch",

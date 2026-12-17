@@ -299,6 +299,7 @@ export function createRateClient(opts: { app: string; server: string; wallet: Wa
     if (expected === null || ch.message !== expected) {
       return Promise.resolve({ error: 'shell.rateErrSign' });
     }
+    const expectedAddress = compactNimAddress(wallet.account!.address);
     let signing: Promise<Awaited<ReturnType<Wallet['signMessage']>>>;
     try {
       signing = wallet.signMessage(expected);
@@ -316,6 +317,10 @@ export function createRateClient(opts: { app: string; server: string; wallet: Wa
         // Safari on one phone, 12-03), so say where to log in, not only that it failed.
         return { error: wallet.mode === 'hub' ? 'shell.rateErrSignHub' : 'shell.rateErrSign' };
       }
+      if (!wallet.account || compactNimAddress(wallet.account.address) !== expectedAddress || compactNimAddress(signed.address ?? '') !== expectedAddress) {
+        void prefetch(true);
+        return { error: 'shell.rateErrSign' };
+      }
       try {
         const session = await call('POST', '/api/session', {
           nonce: ch.nonce,
@@ -330,6 +335,7 @@ export function createRateClient(opts: { app: string; server: string; wallet: Wa
           void prefetch(true);
           return { error: errorKey(session.res.status, session.json) };
         }
+        if (keyFor() !== key) { void prefetch(true); return { error: 'shell.rateErrSign' }; }
         tokens.set(key, token);
         return token;
       } catch {

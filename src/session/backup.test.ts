@@ -9,6 +9,8 @@ import {
   type BackupSignatureVerifier,
   type BackupTransport,
 } from './backup';
+import { MiniAppBackend } from '../wallet/miniapp-backend';
+import { addressFromPublicKey } from '../vendor/settlement/sign-message';
 import type { SignMessageResult } from '../wallet/types';
 
 const A = 'NQ45 78MF K2AA NREJ B39U YLRH C8B3 7S1X MH44';
@@ -141,6 +143,23 @@ describe('createStateBackup', () => {
 
   test('app and origin must be single lines', () => {
     expect(() => createStateBackup({ app: 'a\nOrigin: evil', origin: ORIGIN, signMessage: signerFor(A), transport: server() })).toThrow(TypeError);
+  });
+
+  test('MiniAppBackend signing with another account is refused as signed by a different account', async () => {
+    const addrA = addressFromPublicKey(new Uint8Array(32).fill(0x11));
+    const be = new MiniAppBackend({
+      provider: {
+        listAccounts: async () => [addrA],
+        sendBasicTransaction: async () => 'tx',
+        sendBasicTransactionWithData: async () => 'tx',
+        sign: async () => ({ publicKey: '22'.repeat(32), signature: 'cd'.repeat(64) }),
+      },
+    });
+    await be.connect();
+    const srv = server();
+    const b = createStateBackup({ app: APP, origin: ORIGIN, transport: srv, signMessage: (m) => be.signMessage(m) });
+    expect(await b.save(addrA, { x: 1 })).toEqual({ state: 'refused', reason: 'signed by a different account' });
+    expect(srv.rows.size).toBe(0);
   });
 });
 

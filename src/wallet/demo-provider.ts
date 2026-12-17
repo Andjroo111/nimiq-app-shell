@@ -14,6 +14,25 @@ import type { MiniAppProvider } from './miniapp-backend';
 /** Checksum-valid but unspendable: the all-zero burn address. */
 export const DEMO_ADDRESS = 'NQ07 0000 0000 0000 0000 0000 0000 0000 0000';
 
+const demoProviders = new WeakSet<object>();
+const DEMO_TOKEN = Symbol('nimiq-app-shell.demo-provider');
+
+/** @internal True only for providers returned by createDemoProvider(),
+ *  including when wrapped by @nimiq/mini-app-sdk's init() Proxy.
+ *  A real provider that sets `isDemo: true` still returns false. */
+export function isRegisteredDemoProvider(provider: unknown): boolean {
+  if (typeof provider !== 'object' || provider === null) return false;
+  if (demoProviders.has(provider)) return true;
+  const proto = Object.getPrototypeOf(provider);
+  if (typeof proto === 'object' && proto !== null && demoProviders.has(proto)) return true;
+  try {
+    const inner = (provider as Record<symbol, unknown>)[DEMO_TOKEN];
+    return typeof inner === 'object' && inner !== null && demoProviders.has(inner);
+  } catch {
+    return false;
+  }
+}
+
 export interface DemoProviderOptions {
   /** Must be true. Pass it from a dev/test-only flag. */
   allow: boolean;
@@ -60,7 +79,7 @@ export function createDemoProvider(o: DemoProviderOptions): DemoProvider {
     return handle;
   };
 
-  return {
+  const provider: DemoProvider = {
     isDemo: true,
     async listAccounts() {
       await wait();
@@ -86,4 +105,7 @@ export function createDemoProvider(o: DemoProviderOptions): DemoProvider {
       failure = f ?? null;
     },
   };
+  Object.defineProperty(provider, DEMO_TOKEN, { value: provider });
+  demoProviders.add(provider);
+  return provider;
 }

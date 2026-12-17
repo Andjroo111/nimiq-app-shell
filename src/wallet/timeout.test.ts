@@ -8,7 +8,8 @@ import { HubBackend, type HubClient } from './hub-backend';
 import { __resetDetection, walletDiagnostics } from './detect';
 import { __setMiniAppSdkLoader, type MiniAppSdk } from './sdk-loader';
 
-const ADDRESS = 'NQ07 0000 0000 0000 0000 0000 0000 0000 0000';
+// Matches the dummy 0xab * 32 public key returned by the late sign stubs below.
+const ADDRESS = 'NQ43 QSH3 VGLH JG6Y 6FPR 92XE 3PQF QGMQ 2236';
 // Far past any init or detection budget in this package (max ~8.8s).
 const LATE_MS = 10 * 60_000;
 

@@ -105,6 +105,7 @@ export default {
   'shell.hintSyncing': 'Sua carteira ainda está sincronizando. Tente de novo em instantes.',
   'shell.hintExpired': 'O pagamento expirou antes de ser enviado. Nada saiu da sua carteira. Tente de novo.',
   'shell.sendPending': 'Enviado. Ainda confirmando, então não envie de novo.',
+  'shell.sendUnconfirmed': 'Não foi possível confirmar este pagamento. Confira seu histórico antes de enviar de novo.',
   // balance split and transaction history
   'shell.staked': 'Em staking',
   'shell.transactions': 'Transações',

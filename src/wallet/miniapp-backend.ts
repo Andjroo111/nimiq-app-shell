@@ -16,13 +16,14 @@
 // either path (recon W-261009-159).
 
 import type { Account, SendArgs, SendResult, SignMessageResult } from './types';
-import { type WalletBackend, dataToPayText } from './backend';
+import { type WalletBackend, dataToPayText, resolveSignerAddress } from './backend';
 import { errorMessage, hasHostHint, recordWalletDiagnostics } from './detect';
 import { loadMiniAppSdk } from './sdk-loader';
 import { withTimeout } from './timeout';
 import { waitForSendReady } from './send-ready';
 import { resolveValidityStartHeight } from './validity';
 import { createNimAccountReader, type NimAccount } from './account';
+import { isRegisteredDemoProvider } from './demo-provider';
 import { RPC_ENDPOINTS } from '../vendor/settlement/rpc-endpoints';
 
 /** The slice of the SDK provider this backend depends on. window.nimiq from
@@ -70,13 +71,14 @@ function isErrorResponse(
 // that says decline is appended when the message does not.
 const DECLINE_RE = /reject|declin|cancel|denied|abort/i;
 
-/** One Error for both shapes, keeping `type` and the original as `cause`. */
-function payError(e: { type?: unknown; message?: unknown }, cause: unknown): Error {
+/** One Error for both shapes, keeping `type`, `code` and the original as `cause`. */
+function payError(e: { type?: unknown; message?: unknown; code?: unknown }, cause: unknown): Error {
   const type = typeof e.type === 'string' ? e.type : '';
   let text = typeof e.message === 'string' && e.message ? e.message : type || 'request failed';
   if (type && DECLINE_RE.test(type) && !DECLINE_RE.test(text)) text += ` (${type})`;
-  const err = new Error(`Nimiq Pay: ${text}`, { cause }) as Error & { type?: string };
+  const err = new Error(`Nimiq Pay: ${text}`, { cause }) as Error & { type?: string; code?: number };
   if (type) err.type = type;
+  if (typeof e.code === 'number') err.code = e.code;
   return err;
 }
 
@@ -93,7 +95,7 @@ async function call<T>(p: Promise<T | { error: { type: string; message: string }
   } catch (err) {
     // A NimiqProviderError (or its plain-object twin) carries a string type.
     if (err && typeof err === 'object' && typeof (err as { type?: unknown }).type === 'string') {
-      throw payError(err as { type?: unknown; message?: unknown }, err);
+      throw payError(err as { type?: unknown; message?: unknown; code?: unknown }, err);
     }
     throw err;
   }
@@ -184,7 +186,13 @@ async function defaultGetProvider(initTimeout?: number): Promise<MiniAppProvider
     budgetMs,
     provider: provider ?? undefined,
   });
-  if (!provider) throw new Error(`Nimiq Pay: ${initError ?? 'provider unavailable'}`);
+  if (!provider) {
+    throw new Error(
+      sdkImported
+        ? `Nimiq Pay: ${initError ?? 'provider unavailable'}`
+        : `Nimiq Pay: failed to load wallet module: ${initError ?? 'provider unavailable'}`,
+    );
+  }
   return provider as MiniAppProvider;
 }
 
@@ -234,7 +242,7 @@ export class MiniAppBackend implements WalletBackend {
     }
     if (args.validityStartHeight !== undefined) return args.validityStartHeight;
     // The demo provider promises no chain contact, so it never reads the RPC.
-    const demo = (provider as { isDemo?: unknown }).isDemo === true;
+    const demo = isRegisteredDemoProvider(provider);
     const readRpcHead = this.opts.readRpcHead ?? (demo ? async () => null : undefined);
     return resolveValidityStartHeight(provider, { readRpcHead, network: hostNetwork() });
   }
@@ -325,7 +333,9 @@ export class MiniAppBackend implements WalletBackend {
     // verifier exactly that assumption. The caller decides.
     const result = await call(provider.sign(message));
     return {
-      address: this.current.address,
+      address: isRegisteredDemoProvider(provider)
+        ? this.current.address
+        : resolveSignerAddress(result.publicKey, this.current.address),
       message,
       publicKeyHex: result.publicKey,
       signatureHex: result.signature,

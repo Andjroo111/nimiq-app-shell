@@ -140,4 +140,49 @@ describe('asset-list mounts with real balances', () => {
     await settle();
     expect(host.textContent).toContain('USDT');
   });
+
+  test('clicking a row after address changes on the same ticker selects the new asset', async () => {
+    const host = withDom();
+    const selected: ShellAsset[] = [];
+    let addr = '0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+    const handle = mountAssetList(host, {
+      assets: () => [{ ticker: 'USDC', network: 'Polygon', decimals: 6, address: addr, balance: async () => 1_000_000n }],
+      onSelect: (a) => selected.push(a),
+      autoRefresh: false,
+    });
+    await handle.refresh(true);
+    addr = '0xBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB';
+    handle.clear();
+    await handle.refresh(true);
+    (host.querySelector('.nq-al-row') as HTMLElement).click();
+    expect(selected).toHaveLength(1);
+    expect(selected[0]!.address).toBe('0xBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB');
+  });
+
+  test('a slow balance read in flight across clear() does not paint stale money', async () => {
+    const host = withDom();
+    let releaseOld: (v: bigint) => void = () => {};
+    let reads = 0;
+    const handle = mountAssetList(host, {
+      assets: () => [{
+        ticker: 'USDC',
+        network: 'Polygon',
+        decimals: 6,
+        balance: () => {
+          reads += 1;
+          if (reads === 1) return new Promise<bigint>((r) => { releaseOld = r; });
+          return new Promise<bigint>(() => {});
+        },
+      }],
+      autoRefresh: false,
+    });
+    const first = handle.refresh(true);
+    handle.clear();
+    void handle.refresh(true);
+    releaseOld(999_000_000n);
+    await first;
+    await settle();
+    expect(handle.units('USDC')).toBeNull();
+    expect(host.querySelector('.nq-al-units')?.textContent).toBe('—');
+  });
 });

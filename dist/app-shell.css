@@ -753,6 +753,7 @@ button.nq-cc-name:focus-visible { outline:2px solid var(--nq-cc-accent, var(--ni
 .nq-cc-send-error:empty { display:none; }
 .nq-cc-send-done { display:none; flex-direction:column; align-items:center; gap:6px;
   padding:16px 0 10px; color:var(--nq-cc-success, #13b59d); font-size:14px; font-weight:700; }
+.nq-cc-send-done.nq-cc-unsure { color:var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348)); }
 .nq-cc-view-send.nq-cc-sent .nq-cc-send-body { display:none; }
 .nq-cc-view-send.nq-cc-sent .nq-cc-send-done { display:flex; }
 .nq-cc-send-pending { max-width:240px; text-align:center; }

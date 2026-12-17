@@ -106,6 +106,7 @@ export default {
   'shell.hintSyncing': '지갑이 아직 동기화 중입니다. 잠시 후 다시 시도하세요.',
   'shell.hintExpired': '결제가 전송 전에 만료되었습니다. 지갑에서 빠져나간 금액은 없습니다. 다시 시도하세요.',
   'shell.sendPending': '전송됨. 아직 확인 중이니 다시 보내지 마세요.',
+  'shell.sendUnconfirmed': '이 결제를 확인할 수 없었습니다. 다시 보내기 전에 내역을 확인하세요.',
   // balance split and transaction history
   "shell.staked": "스테이킹됨",
   "shell.transactions": "거래 내역",

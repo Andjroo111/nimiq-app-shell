@@ -106,6 +106,7 @@ export default {
   'shell.hintSyncing': 'आपका वॉलेट अभी सिंक हो रहा है। थोड़ी देर में फिर से कोशिश करें।',
   'shell.hintExpired': 'भुगतान भेजे जाने से पहले ही समाप्त हो गया। आपके वॉलेट से कुछ नहीं गया। फिर से कोशिश करें।',
   'shell.sendPending': 'भेज दिया गया। अभी पुष्टि हो रही है, इसलिए दोबारा न भेजें।',
+  'shell.sendUnconfirmed': 'इस भुगतान की पुष्टि नहीं हो सकी। दोबारा भेजने से पहले अपना इतिहास देखें।',
   // balance split and transaction history
   "shell.staked": "स्टेक किया",
   "shell.transactions": "लेनदेन",

@@ -106,6 +106,7 @@ export default {
   'shell.hintSyncing': 'Walat ɗinka tana ci gaba da daidaitawa. Sake gwadawa nan da ɗan lokaci.',
   'shell.hintExpired': 'Biyan ya ƙare kafin a aika shi. Babu abin da ya fita daga walat ɗinka. Sake gwadawa.',
   'shell.sendPending': 'An aika. Ana ci gaba da tabbatarwa, don haka kada ka sake aikawa.',
+  'shell.sendUnconfirmed': 'Ba a iya tabbatar da wannan biyan ba. Duba ma\'amaloli kafin ka sake aikawa.',
   // balance split and transaction history
   "shell.staked": "An yi staking",
   "shell.transactions": "Ma'amaloli",

@@ -109,6 +109,7 @@ export default {
   'shell.hintSyncing': 'Cüzdanın hâlâ senkronize oluyor. Birazdan tekrar dene.',
   'shell.hintExpired': 'Ödeme gönderilmeden süresi doldu. Cüzdanından hiçbir şey çıkmadı. Tekrar dene.',
   'shell.sendPending': 'Gönderildi. Hâlâ onaylanıyor, tekrar gönderme.',
+  'shell.sendUnconfirmed': 'Bu ödeme onaylanamadı. Tekrar göndermeden önce geçmişini kontrol et.',
   // balance split and transaction history
   "shell.staked": "Stake edilen",
   "shell.transactions": "İşlemler",

@@ -191,6 +191,7 @@ function el<K extends keyof HTMLElementTagNameMap>(
 }
 
 interface RowState {
+  asset: ShellAsset;
   units: bigint | null;
   fiat: number | null;
   fetchedAt: number;
@@ -216,6 +217,7 @@ export function mountAssetList(
   // rebuilding rows from scratch would blank every row on an unrelated change.
   const rows = new Map<string, RowState>();
   let signature = '';
+  let gen = 0;
   let destroyed = false;
 
   function render(assets: ShellAsset[]): void {
@@ -227,7 +229,13 @@ export function mountAssetList(
     // the key. Deliberately coarse: a CHANGED address does not rebuild rows
     // and blank their balances, only the appearance or loss of one does.
     const next = assets.map((a) => `${a.ticker}${a.address ? '+' : '-'}`).join(' ');
-    if (next === signature) return;
+    if (next === signature) {
+      for (const asset of assets) {
+        const state = rows.get(asset.ticker);
+        if (state) state.asset = asset;
+      }
+      return;
+    }
     signature = next;
     root.textContent = '';
     const kept = new Map<string, RowState>();
@@ -243,10 +251,6 @@ export function mountAssetList(
       // bet flow runs, so its USDT row carries no address for most of a session.
       const activatable = typeof options.onSelect === 'function' && !!asset.address;
       const row = el(activatable ? 'button' : 'div', 'nq-al-row', root);
-      if (activatable) {
-        (row as HTMLButtonElement).type = 'button';
-        row.addEventListener('click', () => options.onSelect!(asset));
-      }
       const art = el('span', 'nq-al-art', row);
       if (asset.icon) art.appendChild(asset.icon(26));
       const id = el('span', 'nq-al-id', row);
@@ -261,12 +265,17 @@ export function mountAssetList(
 
       const prior = rows.get(asset.ticker);
       const state: RowState = {
+        asset,
         units: prior?.units ?? null,
         fiat: prior?.fiat ?? null,
         fetchedAt: prior?.fetchedAt ?? 0,
         unitsEl,
         fiatEl,
       };
+      if (activatable) {
+        (row as HTMLButtonElement).type = 'button';
+        row.addEventListener('click', () => options.onSelect!(state.asset));
+      }
       kept.set(asset.ticker, state);
       if (state.units !== null) paint(asset, state);
     }
@@ -292,16 +301,17 @@ export function mountAssetList(
     }
   }
 
-  async function readOne(asset: ShellAsset, force: boolean, now: number): Promise<void> {
+  async function readOne(asset: ShellAsset, force: boolean, now: number, mine: number): Promise<void> {
     const state = rows.get(asset.ticker);
     if (!state) return;
     if (!force && state.units !== null && now - state.fetchedAt < cacheMs) {
       paint(asset, state);
       return;
     }
+    const stale = (): boolean => destroyed || mine !== gen || rows.get(asset.ticker) !== state;
     try {
       const raw = await asset.balance();
-      if (destroyed) return;
+      if (stale()) return;
       if (raw !== null && raw !== undefined) {
         state.units = typeof raw === 'bigint' ? raw : BigInt(Math.round(raw));
         state.fetchedAt = now;
@@ -309,31 +319,33 @@ export function mountAssetList(
     } catch {
       /* keep the last known value — see ShellAsset.balance */
     }
-    if (destroyed) return;
+    if (stale()) return;
     paint(asset, state);
 
     if (options.rate && state.units !== null) {
       try {
         const rate = await options.rate(asset.ticker);
-        if (destroyed) return;
+        if (stale()) return;
         state.fiat = rate === null
           ? null
           : Number(state.units) / 10 ** asset.decimals * rate;
       } catch {
+        if (stale()) return;
         state.fiat = null;
       }
-      if (!destroyed) paint(asset, state);
+      if (!stale()) paint(asset, state);
     }
   }
 
   async function refresh(force = false): Promise<void> {
     if (destroyed) return;
+    const mine = gen;
     const assets = readAssets();
     render(assets);
     const now = Date.now();
     // Independent per asset ON PURPOSE (see the header note): one slow chain
     // must not hold up the rows that already answered.
-    await Promise.all(assets.map((a) => readOne(a, force, now)));
+    await Promise.all(assets.map((a) => readOne(a, force, now, mine)));
   }
 
   render(readAssets());
@@ -354,6 +366,7 @@ export function mountAssetList(
     },
     units: (ticker) => rows.get(ticker)?.units ?? null,
     clear() {
+      gen += 1;
       for (const state of rows.values()) {
         state.units = null;
         state.fiat = null;
@@ -364,6 +377,7 @@ export function mountAssetList(
       }
     },
     destroy() {
+      gen += 1;
       destroyed = true;
       root.remove();
     },
