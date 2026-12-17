@@ -105,6 +105,7 @@ export default {
   'shell.hintSyncing': 'Tu billetera aún se está sincronizando. Inténtalo de nuevo en un momento.',
   'shell.hintExpired': 'El pago caducó antes de enviarse. No salió nada de tu billetera. Vuelve a intentarlo.',
   'shell.sendPending': 'Enviado. Aún se está confirmando, así que no lo envíes de nuevo.',
+  'shell.sendUnconfirmed': 'No pudimos confirmar este pago. Revisa tu historial antes de enviar de nuevo.',
   // balance split and transaction history
   'shell.staked': 'En staking',
   'shell.transactions': 'Transacciones',

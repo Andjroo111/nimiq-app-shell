@@ -106,6 +106,7 @@ export default {
   'shell.hintSyncing': 'Dompet Anda masih menyinkronkan. Coba lagi sebentar lagi.',
   'shell.hintExpired': 'Pembayaran kedaluwarsa sebelum terkirim. Tidak ada yang keluar dari dompet Anda. Coba lagi.',
   'shell.sendPending': 'Terkirim. Masih dikonfirmasi, jadi jangan kirim lagi.',
+  'shell.sendUnconfirmed': 'Pembayaran ini tidak dapat dikonfirmasi. Periksa riwayat Anda sebelum mengirim lagi.',
   // balance split and transaction history
   "shell.staked": "Di-stake",
   "shell.transactions": "Transaksi",

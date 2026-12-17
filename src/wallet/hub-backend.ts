@@ -115,7 +115,14 @@ export class HubBackend implements WalletBackend {
   }
 
   private async resolveClient(): Promise<HubClient> {
-    if (!this.client) this.client = await this.getClientFn();
+    if (!this.client) {
+      try {
+        this.client = await this.getClientFn();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        throw new Error(`Hub: failed to load wallet module: ${msg}`, { cause: err });
+      }
+    }
     return this.client;
   }
 
@@ -166,7 +173,7 @@ export class HubBackend implements WalletBackend {
       extraData: dataToBytes(args.data),
       validityStartHeight: height,
     });
-    return { txHash: result.hash, serializedTx: result.serializedTx };
+    return { txHash: result?.hash ?? '', serializedTx: result?.serializedTx };
   }
 
   /** The full wallet-UI payment flow: the Hub CHECKOUT popup signs AND
@@ -188,7 +195,7 @@ export class HubBackend implements WalletBackend {
       fee: args.feeLuna ?? 0,
       extraData: dataToBytes(args.data),
     });
-    return { txHash: result.hash, serializedTx: result.serializedTx };
+    return { txHash: result?.hash ?? '', serializedTx: result?.serializedTx };
   }
 
   /** Load the Hub client now (a dynamic import), so signMessage can open

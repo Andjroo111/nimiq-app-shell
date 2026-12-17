@@ -105,6 +105,7 @@ export default {
   'shell.hintSyncing': 'Ton portefeuille se synchronise encore. Réessaie dans un instant.',
   'shell.hintExpired': 'Le paiement a expiré avant l\'envoi. Rien n\'a quitté ton portefeuille. Réessaie.',
   'shell.sendPending': 'Envoyé. Confirmation en cours, ne le renvoie pas.',
+  'shell.sendUnconfirmed': 'Impossible de confirmer ce paiement. Vérifie ton historique avant de renvoyer.',
   // balance split and transaction history
   'shell.staked': 'En staking',
   'shell.transactions': 'Transactions',

@@ -186,7 +186,13 @@ async function defaultGetProvider(initTimeout?: number): Promise<MiniAppProvider
     budgetMs,
     provider: provider ?? undefined,
   });
-  if (!provider) throw new Error(`Nimiq Pay: ${initError ?? 'provider unavailable'}`);
+  if (!provider) {
+    throw new Error(
+      sdkImported
+        ? `Nimiq Pay: ${initError ?? 'provider unavailable'}`
+        : `Nimiq Pay: failed to load wallet module: ${initError ?? 'provider unavailable'}`,
+    );
+  }
   return provider as MiniAppProvider;
 }
 

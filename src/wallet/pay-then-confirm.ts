@@ -50,7 +50,7 @@ const PENDING_REQUEST = /\bpending\s+requests?\b/gi;
 const MAY_HAVE_SENT =
   /\b(?:sent|broadcast(?:ed|ing)?|pending|submitted|partly|partially|relayed|went\s+through)\b/i;
 const PRE_SIGN_REFUSAL =
-  /\binsufficient (?:balance|funds|spendable|available)\b|\bvalue exceeds balance\b|\bbalance (?:is )?(?:still )?unconfirmed\b|\binvalid (?:recipient|address|amount|value)\b|\bno (?:wallet|provider) (?:found|connected|available|installed)\b|\b(?:wallet|provider) (?:is )?not connected\b|\bnot installed\b|\bamount (?:must|should) be\b|\bnothing was (?:sent|submitted)\b|\bconnect a wallet before (?:paying|sending)\b/i;
+  /\binsufficient (?:balance|funds|spendable|available)\b|\bvalue exceeds balance\b|\bbalance (?:is )?(?:still )?unconfirmed\b|\binvalid (?:recipient|address|amount|value)\b|\bno (?:wallet|provider) (?:found|connected|available|installed)\b|\b(?:wallet|provider) (?:is )?not connected\b|\bnot installed\b|\bamount (?:must|should) be\b|\bnothing was (?:sent|submitted)\b|\bconnect a wallet before (?:paying|sending)\b|\bfailed to open popup\b|\bfailed to fetch dynamically imported module\b|\berror loading dynamically imported module\b|\bimporting a module script failed\b|\bfailed to load (?:the )?(?:wallet )?module\b|\bloading (?:css )?chunk\b[^\n]{0,40}\bfailed\b|\bcannot find (?:module|package)\b|\bthis client cannot create cashlinks\b/i;
 const REFUSAL_TYPES = new Set([
   'USER_REJECTED',
   'PERMISSION_DENIED',
@@ -160,7 +160,7 @@ export async function payThenConfirm(o: {
   } catch (e) {
     return sendErrorOutcome(e);
   }
-  if (typeof handle !== 'string' || handle === '') {
+  if (typeof handle !== 'string' || handle.trim() === '') {
     // The wallet answered but gave nothing to confirm with: it may have sent.
     return { state: 'pending', handle: null, message: 'the wallet returned no transaction reference' };
   }

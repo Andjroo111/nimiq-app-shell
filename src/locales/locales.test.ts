@@ -59,6 +59,22 @@ describe('shell locales', () => {
       expect(m['shell.hotOver'], `${lang}:shell.hotOver`).toContain('{cap}');
     }
   });
+
+  test('shell.sendUnconfirmed exists in all 13 languages, is not English elsewhere, and has no dashes or exclamation marks', () => {
+    const expected = ['de', 'en', 'es', 'fr', 'ha', 'hi', 'id', 'ko', 'pt', 'tl', 'tr', 'vi', 'zh'];
+    const enText = 'We could not confirm this payment. Check your history before sending again.';
+    expect(Object.keys(shellLocales).sort()).toEqual(expected);
+    expect((shellLocales.en as Record<string, string>)['shell.sendUnconfirmed']).toBe(enText);
+    for (const lang of expected) {
+      const value = (shellLocales[lang] as Record<string, string>)['shell.sendUnconfirmed'];
+      expect(value, `${lang}:shell.sendUnconfirmed`).toBeTruthy();
+      if (lang !== 'en') {
+        expect(value, `${lang} must not stay English`).not.toBe(enText);
+      }
+      expect(value, `${lang} must have no dashes`).not.toMatch(/[-–—]/);
+      expect(value, `${lang} must have no exclamation marks`).not.toMatch(/[!！¡]/);
+    }
+  });
 });
 
 describe('mergeLocales', () => {

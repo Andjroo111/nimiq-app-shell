@@ -109,6 +109,7 @@ export default {
   'shell.hintSyncing': 'Nagsi-sync pa ang iyong wallet. Subukan ulit maya-maya.',
   'shell.hintExpired': 'Nag-expire ang bayad bago naipadala. Walang lumabas sa iyong wallet. Subukan ulit.',
   'shell.sendPending': 'Naipadala na. Kinukumpirma pa, kaya huwag nang ipadala ulit.',
+  'shell.sendUnconfirmed': 'Hindi nakumpirma ang bayad na ito. Tingnan ang iyong kasaysayan bago magpadala ulit.',
   // balance split and transaction history
   "shell.staked": "Naka-stake",
   "shell.transactions": "Mga transaksyon",

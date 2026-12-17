@@ -170,6 +170,20 @@ describe('payThenConfirm through real @nimiq/mini-app-sdk init()', () => {
     ['validity-window: invalid for current height', async () => { throw new Error('Invalid for the current height'); }, 'failed'],
     ['insufficient funds', async () => { throw new Error('insufficient funds'); }, 'failed'],
 
+    // Hub client cases: blocked popup and failed module load are pre-sign failures; closed popup stays pending
+    ['Hub blocked popup', async () => { throw new Error('Failed to open popup'); }, 'failed'],
+    ['Hub module load failure (Chrome)', async () => { throw new TypeError('Failed to fetch dynamically imported module: https://example.com/hub-api.js'); }, 'failed'],
+    ['Hub module load failure (Firefox)', async () => { throw new TypeError('error loading dynamically imported module: https://example.com/hub-api.js'); }, 'failed'],
+    ['Hub module load failure (Safari)', async () => { throw new TypeError('Importing a module script failed.'); }, 'failed'],
+    ['Hub closed popup (string)', async () => { throw 'Connection was closed'; }, 'pending'],
+    ['Hub closed popup (Error)', async () => { throw new Error('Connection was closed.'); }, 'pending'],
+
+    // Empty / whitespace / null answers are unknown (pending)
+    ['empty string answer', async () => '', 'pending'],
+    ['whitespace string answer', async () => '   ', 'pending'],
+    ['null answer', async () => null, 'pending'],
+    ['undefined answer', async () => undefined, 'pending'],
+
     // PENDING: and success
     ['PENDING:', async () => { throw new Error('PENDING: tx abc still propagating'); }, 'pending'],
     ['success', async () => 'ser-ok', 'paid'],

@@ -29,6 +29,8 @@
 import type { I18n } from '../i18n';
 import type { Wallet } from '../wallet';
 import { describeSendFailure } from '../wallet/send-hint';
+import { describeWalletError } from '../wallet/outcome';
+import { classifySendResult } from '../wallet/send-handle';
 import { sendErrorOutcome } from '../wallet/pay-then-confirm';
 import { FEATURED_LANGUAGES, type ShellLanguage } from '../locales';
 import { buildFlagHex } from './flag-hex';
@@ -1752,8 +1754,8 @@ export function mountMiniWallet(
   const viewReceive = el('div', 'nq-cc-view-receive', menu);
   const viewQr = el('div', 'nq-cc-view-qr', menu);
   const viewRequest = el('div', 'nq-cc-view-request', menu);
-  const viewSendTo = el('div', 'nq-cc-view-sendto', menu);
   const viewSend = el('div', 'nq-cc-view-send', menu);
+  const viewSendTo = el('div', 'nq-cc-view-sendto', menu);
   const viewMain = el('div', 'nq-cc-view-main', menu);
   // An identity has no address, so none of the views built around one are on
   // the page: they are still built (the code below wires them) but detached,
@@ -2525,18 +2527,68 @@ export function mountMiniWallet(
   sendToBody.insertBefore(contactsBand, recipientHead);
 
   // The cashlink: the host's hook wins, else the wallet's own (the Hub
-  // backend has one, Nimiq Pay does not). The wallet's promise is swallowed on
-  // purpose: closing the Hub's cashlink popup is a cancel, a normal outcome,
-  // and nothing here would have anything useful to say about a failure the
-  // Hub has already shown in its own window.
-  const createCashlink: (() => void) | undefined = options.createCashlink
-    ?? (wallet?.createCashlink ? () => void wallet.createCashlink!().catch(() => {}) : undefined);
+  // backend has one, Nimiq Pay does not). One at a time: ignore a second tap
+  // until the first settles, and surface clear failures or unknown outcomes
+  // with the same messages the send sheet uses.
+  let destroyed = false;
+  let cashlinkInFlight = false;
+  let cashlinkErrorKey: string | null = null;
+  const hasCashlink = Boolean(options.createCashlink ?? wallet?.createCashlink);
   // The footer, which only exists when there is something for it. An
   // "Address unavailable?" that offers nothing is worse than no footer. On a
   // Hub site the wallet's own cashlink means it is always there.
   const sendToFoot = el('div', 'nq-cc-sendto-foot', sendToBody);
-  sendToFoot.hidden = !createCashlink && !options.scan;
-  if (createCashlink) {
+  sendToFoot.hidden = !hasCashlink && !options.scan;
+  const cashlinkError = el('p', 'nq-cc-send-error', sendToBody);
+  function runCashlink(): void {
+    if (options.createCashlink) {
+      if (cashlinkInFlight) return;
+      setOpen(false);
+      const res = options.createCashlink() as unknown;
+      if (res && typeof (res as PromiseLike<unknown>).then === 'function') {
+        cashlinkInFlight = true;
+        void Promise.resolve(res).finally(() => { cashlinkInFlight = false; });
+      }
+      return;
+    }
+    if (!wallet?.createCashlink || cashlinkInFlight) return;
+    cashlinkInFlight = true;
+    cashlinkErrorKey = null;
+    cashlinkError.textContent = '';
+    setOpen(false);
+    let p: Promise<void>;
+    try {
+      p = wallet.createCashlink();
+    } catch (err) {
+      p = Promise.reject(err);
+    }
+    void p.then(
+      () => {
+        cashlinkInFlight = false;
+        balanceFetchedAt = 0;
+      },
+      (err) => {
+        cashlinkInFlight = false;
+        if (destroyed) return;
+        const outcome = sendErrorOutcome(err);
+        if (outcome.state === 'pending') {
+          const isRealPending = describeWalletError(err).kind === 'pending';
+          setOpen(true);
+          showSendOutcome(isRealPending ? 'pending' : 'unconfirmed');
+          root.classList.remove('nq-cc-show-sendto');
+          root.classList.add('nq-cc-show-send');
+        } else if (outcome.state === 'failed') {
+          const f = describeSendFailure(err);
+          cashlinkErrorKey = f.hintKey ?? 'shell.sendFailed';
+          cashlinkError.textContent = i18n.t(cashlinkErrorKey);
+          setOpen(true);
+          root.classList.remove('nq-cc-show-send');
+          root.classList.add('nq-cc-show-sendto');
+        }
+      },
+    );
+  }
+  if (hasCashlink) {
     const ask = el('p', 'nq-cc-unavailable', sendToFoot);
     tNode(ask, 'shell.addressUnavailable');
     const pill = el('button', 'nq-cc-request-open', sendToFoot);
@@ -2545,7 +2597,7 @@ export function mountMiniWallet(
     // Called synchronously inside the tap: the Hub opens its popup before its
     // first await when its client is loaded (openSend warms it), and Safari
     // blocks a popup opened after one.
-    pill.addEventListener('click', () => { setOpen(false); createCashlink(); });
+    pill.addEventListener('click', runCashlink);
   }
   if (options.scan) {
     const scanBtn = el('button', 'nq-cc-scan-open', sendToFoot);
@@ -2653,7 +2705,8 @@ export function mountMiniWallet(
   let sawOtherAccountWhileSending = false;
   let deferredAccountChange = false;
   let sendStaleAccount = false;
-  let sentCloseTimer: number | undefined;
+  let sentCloseTimer: ReturnType<typeof setTimeout> | undefined;
+  let unconfirmedSend: { recipient: string; amountLuna: number } | null = null;
 
   // ---- step two: how much -------------------------------------------------
   viewHeader(viewSend, 'shell.setAmount', () => {
@@ -2725,6 +2778,7 @@ export function mountMiniWallet(
       '<circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2"/>' +
       '<path d="M7.5 12.5l3 3 6-6.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>',
   );
+  const sendDoneTick = sendDone.firstElementChild as Element;
   const sendDoneLabel = el('span', undefined, sendDone);
   tNode(sendDoneLabel, 'shell.sent');
   // A PENDING answer is a real payment still propagating. It gets the sent
@@ -2733,6 +2787,7 @@ export function mountMiniWallet(
   const sendPendingLabel = el('span', 'nq-cc-send-pending', sendDone);
   tNode(sendPendingLabel, 'shell.sendPending');
   sendPendingLabel.hidden = true;
+  let sendPendingKey: 'shell.sendPending' | 'shell.sendUnconfirmed' = 'shell.sendPending';
 
   // 36 chars in Nimiq's base32 alphabet (no I, O, W, Z), NQ + check + 8 blocks
   const NIM_ADDRESS_RE = /^NQ\d{2}[0-9A-HJ-NP-VXY]{32}$/;
@@ -2845,6 +2900,16 @@ export function mountMiniWallet(
     label.classList.toggle('nq-cc-fade', label.scrollWidth > label.clientWidth + 1);
   }
 
+  function renderSendHint(): void {
+    const recipient = compactRecipient();
+    if (unconfirmedSend && recipient && unconfirmedSend.recipient === recipient) {
+      availableHint.textContent = i18n.t('shell.sendUnconfirmed');
+      return;
+    }
+    availableHint.textContent =
+      balanceLuna !== null ? `${i18n.t('shell.available')}: ${fmtNim(balanceLuna)} NIM` : '';
+  }
+
   /** Step one to step two, the moment the address is real.
    *
    *  No Next button, which is the wallet's behaviour too: the field is a fixed
@@ -2855,6 +2920,7 @@ export function mountMiniWallet(
     if (!recipientIsAddress()) return;
     if (root.classList.contains('nq-cc-show-send')) return;
     renderParties();
+    renderSendHint();
     root.classList.remove('nq-cc-show-sendto');
     root.classList.add('nq-cc-show-send');
     fitAmount();
@@ -2880,13 +2946,17 @@ export function mountMiniWallet(
   function openSend(): void {
     if (identity) return;
     if (!wallet?.account) return;
-    window.clearTimeout(sentCloseTimer);
-    sentCloseTimer = undefined;
+    if (sentCloseTimer !== undefined) { clearTimeout(sentCloseTimer); sentCloseTimer = undefined; }
     sendStaleAccount = false;
+    cashlinkErrorKey = null;
+    cashlinkError.textContent = '';
     sendError.textContent = sendInFlight ? i18n.t('shell.sending') : '';
     viewSend.classList.remove('nq-cc-sent');
+    if (!sendDoneTick.parentNode) sendDone.prepend(sendDoneTick);
     sendDoneLabel.hidden = false;
     sendPendingLabel.hidden = true;
+    sendPendingKey = 'shell.sendPending';
+    sendPendingLabel.textContent = i18n.t('shell.sendPending');
     names?.reset();
     validateSend();
     if (sendInFlight) {
@@ -2898,8 +2968,7 @@ export function mountMiniWallet(
       fadeOverflow(recipientPartyName);
       return;
     }
-    availableHint.textContent =
-      balanceLuna !== null ? `${i18n.t('shell.available')}: ${fmtNim(balanceLuna)} NIM` : '';
+    renderSendHint();
     // Step ONE, always. A flow that reopened on the amount sheet would be
     // offering to pay whoever was in the field last time.
     root.classList.add('nq-cc-show-sendto');
@@ -2915,20 +2984,43 @@ export function mountMiniWallet(
     if (!options.createCashlink && wallet.createCashlink) void wallet.prepareSigning?.().catch(() => {});
   }
   function closeSend(): void {
-    window.clearTimeout(sentCloseTimer);
-    sentCloseTimer = undefined;
+    if (sentCloseTimer !== undefined) { clearTimeout(sentCloseTimer); sentCloseTimer = undefined; }
     sendStaleAccount = false;
     root.classList.remove('nq-cc-show-send');
     root.classList.remove('nq-cc-show-sendto');
+  }
+
+  /** Show the send sheet's outcome view. Real `sent` and `pending` answers keep
+   *  the tick and auto-close; an `unconfirmed` outcome omits the tick and "Sent"
+   *  and stays up until the person closes it. */
+  function showSendOutcome(kind: 'sent' | 'pending' | 'unconfirmed'): void {
+    if (kind === 'unconfirmed') {
+      sendDoneTick.remove();
+    } else if (!sendDoneTick.parentNode) {
+      sendDone.prepend(sendDoneTick);
+    }
+    sendDoneLabel.hidden = kind !== 'sent';
+    sendPendingLabel.hidden = kind === 'sent';
+    if (kind !== 'sent') {
+      sendPendingKey = kind === 'pending' ? 'shell.sendPending' : 'shell.sendUnconfirmed';
+      sendPendingLabel.textContent = i18n.t(sendPendingKey);
+    }
+    viewSend.classList.add('nq-cc-sent');
+    if (sentCloseTimer !== undefined) { clearTimeout(sentCloseTimer); sentCloseTimer = undefined; }
+    if (kind !== 'unconfirmed') {
+      sentCloseTimer = (typeof window !== 'undefined' ? window.setTimeout : setTimeout)(() => {
+        sentCloseTimer = undefined;
+        closeSend();
+        void refreshBalance(true);
+      }, kind === 'pending' ? 4000 : 1800);
+    }
   }
 
   /** The money moved (or is moving): show the done view, clear the fields so
    *  the button cannot fire again, and close. `pending` keeps the sheet up
    *  longer, with a line saying not to send again. */
   function markSent(spaced: string, pending: boolean, sender: string): void {
-    sendDoneLabel.hidden = pending;
-    sendPendingLabel.hidden = !pending;
-    viewSend.classList.add('nq-cc-sent');
+    showSendOutcome(pending ? 'pending' : 'sent');
     // Offer to save BEFORE the fields are cleared, and only for an address
     // the book does not already hold. Asked after the send rather than
     // before it, because a prompt between "Send" and the money moving is an
@@ -2940,18 +3032,25 @@ export function mountMiniWallet(
     amountInput.value = '';
     fitAmount();
     balanceFetchedAt = 0; // the balance just changed — refetch on next look
-    window.clearTimeout(sentCloseTimer);
-    sentCloseTimer = window.setTimeout(() => {
-      sentCloseTimer = undefined;
-      closeSend();
-      void refreshBalance(true);
-    }, pending ? 4000 : 1800);
+  }
+
+  /** Outcome is unknown: warn without tick or "Sent", keep the message open
+   *  until closed, clear the fields, and remember the recipient/amount in memory
+   *  for this page. */
+  function markUnconfirmed(compact: string, amountLuna: number): void {
+    unconfirmedSend = { recipient: compact, amountLuna };
+    showSendOutcome('unconfirmed');
+    writeRecipient('');
+    amountInput.value = '';
+    fitAmount();
+    balanceFetchedAt = 0;
   }
 
   sendConfirm.addEventListener('click', async () => {
     if (!wallet || sendInFlight) return; // language-only: the send view is never reachable
     const compact = compactRecipient();
     const spaced = compact.replace(/(.{4})(?=.)/g, '$1 ');
+    const valueLuna = nimToLuna(amountNim());
     // Captured before the wallet dialog: the account could change under it.
     const senderAccount = wallet.account
       ? { address: wallet.account.address, label: wallet.account.label }
@@ -2966,35 +3065,51 @@ export function mountMiniWallet(
     sendError.textContent = '';
     sendConfirm.textContent = i18n.t('shell.sending');
     let keepSendOpen = false;
+    const forgetUnconfirmed = () => {
+      if (unconfirmedSend?.recipient === compact) {
+        unconfirmedSend = null;
+        renderSendHint();
+      }
+    };
     try {
       const message = messageInput.value.trim();
       const result = await wallet.pay({
         recipient: spaced,
-        valueLuna: nimToLuna(amountNim()),
+        valueLuna,
         ...(message ? { data: message } : {}),
       });
-      if (result) {
+      if (classifySendResult(result)) {
+        forgetUnconfirmed();
         markSent(spaced, false, sender);
         keepSendOpen = true;
       } else {
-        // mobile redirect flow: the page is navigating to the wallet
-        closeSend();
+        // An empty wallet answer (no result or no hash/serializedTx) may still
+        // have broadcast: treat it as an unknown outcome, not a silent close.
+        markUnconfirmed(compact, valueLuna);
+        keepSendOpen = true;
       }
     } catch (err) {
       // One classifier for both payThenConfirm and the send sheet: anything
-      // that could have happened after signing gets the pending view so a
-      // second tap cannot pay twice.
+      // that could have happened after signing locks the sheet so a second tap
+      // cannot pay twice.
       const outcome = sendErrorOutcome(err);
       // The hint replaces the generic line: it already says what went wrong,
       // and joining two sentences breaks punctuation in zh, ko and hi.
       if (outcome.state === 'pending') {
-        markSent(spaced, true, sender);
+        if (describeWalletError(err).kind === 'pending') {
+          forgetUnconfirmed();
+          markSent(spaced, true, sender);
+        } else {
+          markUnconfirmed(compact, valueLuna);
+        }
         keepSendOpen = true;
       } else if (outcome.state === 'failed') {
+        forgetUnconfirmed();
         const f = describeSendFailure(err);
         sendError.textContent = i18n.t(f.hintKey ?? 'shell.sendFailed');
         keepSendOpen = true;
       } else {
+        forgetUnconfirmed();
         sendError.textContent = '';
       }
     } finally {
@@ -3364,7 +3479,7 @@ export function mountMiniWallet(
     if (!wallet) return;
     const next = normAddress(wallet.account?.address);
     const keepSendOpen = opts.keepSendOpen
-      ?? (sendInFlight || (sentCloseTimer !== undefined && root.classList.contains('nq-cc-show-send')));
+      ?? (sendInFlight || (root.classList.contains('nq-cc-show-send') && viewSend.classList.contains('nq-cc-sent')));
 
     if (next === null && shownAddress !== null && !opts.fromNullTimer && !opts.forceReset) {
       // Wait for the next account event, or one short fixed delay, before null
@@ -3416,6 +3531,9 @@ export function mountMiniWallet(
     : () => { /* language-only: no wallet to subscribe to */ };
   const unsubLang = i18n.onChange(() => {
     applyLang();
+    sendPendingLabel.textContent = i18n.t(sendPendingKey);
+    if (cashlinkErrorKey) cashlinkError.textContent = i18n.t(cashlinkErrorKey);
+    renderSendHint();
     for (const btn of backLabels) btn.setAttribute('aria-label', i18n.t('shell.back'));
     for (const btn of shutLabels) btn.setAttribute('aria-label', i18n.t('shell.close'));
     for (const btn of qrLabels) btn.setAttribute('aria-label', i18n.t('shell.showQr'));
@@ -3440,6 +3558,7 @@ export function mountMiniWallet(
     open: () => setOpen(true),
     close: () => setOpen(false),
     destroy() {
+      destroyed = true;
       window.clearTimeout(sentCloseTimer);
       sentCloseTimer = undefined;
       clearNullCloseTimer();

@@ -109,6 +109,7 @@ export default {
   'shell.hintSyncing': '你的钱包仍在同步。请稍后再试。',
   'shell.hintExpired': '付款在发送前已过期。你的钱包没有任何资金转出。请再试一次。',
   'shell.sendPending': '已发送。仍在确认中，请勿重复发送。',
+  'shell.sendUnconfirmed': '无法确认这笔付款。再次发送前请先查看交易记录。',
   // balance split and transaction history
   "shell.staked": "已质押",
   "shell.transactions": "交易记录",
