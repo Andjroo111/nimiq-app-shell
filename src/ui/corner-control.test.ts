@@ -355,6 +355,594 @@ describe('switching account drops the previous account money', () => {
     expect(host.querySelector('.nq-cc')?.className).not.toContain('nq-cc-show-receive');
   });
 
+  test('receive rows open the new account address after an account switch and ignore a slow balance from the old account', async () => {
+    const EVM_A = '0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+    const EVM_B = '0xBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB';
+    let currentEvm = EVM_A;
+    let releaseOldBalance: (v: bigint) => void = () => {};
+    let reads = 0;
+
+    const w = new Window();
+    for (const key of ['document', 'HTMLElement', 'navigator', 'localStorage', 'getComputedStyle', 'window']) {
+      (globalThis as unknown as Record<string, unknown>)[key] =
+        (w as unknown as Record<string, unknown>)[key];
+    }
+    const i18n = createI18n({ locales: mergeLocales(shellLocales), fallback: 'en' });
+    let account: { address: string; label: string } | null = { address: A, label: 'A' };
+    const listeners = new Set<(a: unknown) => void>();
+    const wallet = {
+      mode: 'hub',
+      get account() { return account; },
+      connect: async () => {
+        account = { address: B, label: 'B' };
+        currentEvm = EVM_B;
+        for (const l of listeners) l(account);
+        return account;
+      },
+      signAndSend: async () => ({ txHash: '' }),
+      pay: async () => ({ txHash: 'ok' }),
+      signMessage: async () => ({ address: '', message: '', publicKeyHex: '', signatureHex: '' }),
+      onAccountChange: (cb: (a: unknown) => void) => { listeners.add(cb); return () => listeners.delete(cb); },
+      disconnect: () => { account = null; for (const l of listeners) l(null); },
+    } as unknown as Wallet;
+    const host = w.document.createElement('div') as unknown as HTMLElement;
+    mountMiniWallet(host, {
+      wallet,
+      i18n,
+      assets: () => [{
+        ticker: 'USDC',
+        network: 'Polygon',
+        decimals: 6,
+        address: currentEvm,
+        balance: () => {
+          reads += 1;
+          if (reads === 1) return new Promise<bigint>((r) => { releaseOldBalance = r; });
+          return new Promise<bigint>(() => {});
+        },
+      }],
+    });
+    await settle();
+
+    await wallet.connect();
+    releaseOldBalance(777_000_000n);
+    await settle();
+
+    expect(host.querySelector('.nq-al-units')?.textContent).toBe('—');
+    (host.querySelector('.nq-al-row') as HTMLElement).click();
+    await settle();
+    const shown = host.querySelector('.nq-cc-address')?.textContent ?? '';
+    expect(shown.toUpperCase()).toContain('BBBB');
+    expect(shown.toUpperCase()).not.toContain('AAAA');
+  });
+
+  test('switching account or disconnecting closes and clears QR, request-link, and send sheets', async () => {
+    const fakeIcon = (addr: string) => {
+      const s = document.createElement('span');
+      s.textContent = addr.slice(0, 9);
+      return s;
+    };
+    const fakeQr = (payload: string) => {
+      const s = document.createElement('span');
+      s.textContent = payload;
+      return s;
+    };
+
+    // 1. Account switch closes QR, request-link, and send sheets
+    const { host, wallet } = mount(undefined, { identicon: fakeIcon, qr: fakeQr, getBalanceLuna: async () => 500_000 });
+    await settle();
+    const root = host.querySelector('.nq-cc')!;
+
+    // Open receive -> QR sheet -> request sheet
+    (host.querySelector('.nq-cc-receive') as HTMLElement).click();
+    (host.querySelector('.nq-cc-qr-open') as HTMLElement).click();
+    expect(root.classList.contains('nq-cc-show-qr')).toBe(true);
+    expect(host.querySelector('.nq-cc-view-qr .nq-cc-qr')?.textContent).toContain(A.replace(/\s+/g, ''));
+    expect(host.querySelector('.nq-cc-qr-line')?.textContent).toContain('NQ34');
+
+    (host.querySelector('.nq-cc-request-open') as HTMLElement).click();
+    expect(root.classList.contains('nq-cc-show-request')).toBe(true);
+    expect(host.querySelector('.nq-cc-request-link')?.textContent).toContain(A.replace(/\s+/g, ''));
+
+    // Also open send step 2
+    (host.querySelector('.nq-cc-send') as HTMLElement).click();
+    const addrField = host.querySelector('.nq-cc-addr-input') as HTMLTextAreaElement;
+    addrField.value = B;
+    addrField.dispatchEvent(new window.Event('input'));
+    expect(root.classList.contains('nq-cc-show-send')).toBe(true);
+
+    // Switch account from A to B
+    await wallet.connect();
+    await settle();
+
+    expect(root.classList.contains('nq-cc-show-receive')).toBe(false);
+    expect(root.classList.contains('nq-cc-show-qr')).toBe(false);
+    expect(root.classList.contains('nq-cc-show-request')).toBe(false);
+    expect(root.classList.contains('nq-cc-show-sendto')).toBe(false);
+    expect(root.classList.contains('nq-cc-show-send')).toBe(false);
+    expect(host.querySelector('.nq-cc-view-qr .nq-cc-qr')?.textContent).toBe('');
+    expect(host.querySelector('.nq-cc-qr-line')?.textContent).toBe('');
+    expect(host.querySelector('.nq-cc-request-link')?.textContent).toBe('');
+
+    // 2. Disconnect also closes and clears them
+    (host.querySelector('.nq-cc-receive') as HTMLElement).click();
+    (host.querySelector('.nq-cc-qr-open') as HTMLElement).click();
+    (host.querySelector('.nq-cc-request-open') as HTMLElement).click();
+    (host.querySelector('.nq-cc-send') as HTMLElement).click();
+    expect(root.classList.contains('nq-cc-show-qr')).toBe(true);
+    expect(root.classList.contains('nq-cc-show-request')).toBe(true);
+    expect(root.classList.contains('nq-cc-show-sendto')).toBe(true);
+
+    wallet.disconnect();
+    await settle();
+
+    expect(root.classList.contains('nq-cc-show-receive')).toBe(false);
+    expect(root.classList.contains('nq-cc-show-qr')).toBe(false);
+    expect(root.classList.contains('nq-cc-show-request')).toBe(false);
+    expect(root.classList.contains('nq-cc-show-sendto')).toBe(false);
+    expect(root.classList.contains('nq-cc-show-send')).toBe(false);
+    expect(host.querySelector('.nq-cc-view-qr .nq-cc-qr')?.textContent).toBe('');
+    expect(host.querySelector('.nq-cc-qr-line')?.textContent).toBe('');
+    expect(host.querySelector('.nq-cc-request-link')?.textContent).toBe('');
+  });
+
+  test('in-flight payment keeps send sheet open for pending warning and errors, then applies account switch', async () => {
+    function mountControllable(payImpl: () => Promise<{ txHash: string }>) {
+      const w = new Window();
+      for (const key of ['document', 'HTMLElement', 'navigator', 'localStorage', 'getComputedStyle', 'window']) {
+        (globalThis as unknown as Record<string, unknown>)[key] =
+          (w as unknown as Record<string, unknown>)[key];
+      }
+      const i18n = createI18n({ locales: mergeLocales(shellLocales), fallback: 'en' });
+      let account: { address: string; label: string } | null = { address: A, label: 'A' };
+      const listeners = new Set<(a: unknown) => void>();
+      const setAccount = (next: { address: string; label: string } | null) => {
+        account = next;
+        for (const l of listeners) l(account);
+      };
+      const wallet = {
+        mode: 'hub',
+        get account() { return account; },
+        connect: async () => { setAccount({ address: B, label: 'B' }); return account; },
+        signAndSend: async () => ({ txHash: '' }),
+        pay: payImpl,
+        signMessage: async () => ({ address: '', message: '', publicKeyHex: '', signatureHex: '' }),
+        onAccountChange: (cb: (a: unknown) => void) => { listeners.add(cb); return () => listeners.delete(cb); },
+        disconnect: () => setAccount(null),
+      } as unknown as Wallet;
+      const host = w.document.createElement('div') as unknown as HTMLElement;
+      const fakeIcon = (addr: string) => { const s = document.createElement('span'); s.textContent = addr.slice(0, 9); return s; };
+      const fakeQr = (payload: string) => { const s = document.createElement('span'); s.textContent = payload; return s; };
+      mountMiniWallet(host, {
+        wallet,
+        i18n,
+        balance: false,
+        identicon: fakeIcon,
+        qr: fakeQr,
+      });
+      return { host, wallet, setAccount };
+    }
+
+    function startSend(host: HTMLElement) {
+      (host.querySelector('.nq-cc-send') as HTMLElement).click();
+      const addrField = host.querySelector('.nq-cc-addr-input') as HTMLTextAreaElement;
+      addrField.value = B;
+      addrField.dispatchEvent(new window.Event('input'));
+      const amount = host.querySelector('.nq-cc-view-send .nq-cc-amount-row .nq-cc-input') as HTMLInputElement;
+      amount.value = '1';
+      amount.dispatchEvent(new window.Event('input'));
+      (host.querySelector('.nq-cc-send-confirm') as HTMLButtonElement).click();
+    }
+
+    // 1. Account switch while pay() is in flight -> PENDING keeps warning visible
+    {
+      let rejectPay: (e: unknown) => void = () => {};
+      const { host, setAccount } = mountControllable(() => new Promise((_, rej) => { rejectPay = rej; }));
+      const root = host.querySelector('.nq-cc')!;
+      startSend(host);
+      expect(root.classList.contains('nq-cc-show-send')).toBe(true);
+
+      setAccount({ address: B, label: 'B' });
+      expect(root.classList.contains('nq-cc-show-send')).toBe(true);
+
+      rejectPay(new Error('PENDING: tx propagating'));
+      await settle();
+
+      expect(root.classList.contains('nq-cc-show-send')).toBe(true);
+      const pendingEl = host.querySelector('.nq-cc-send-pending') as HTMLElement;
+      expect(pendingEl.hidden).toBe(false);
+      expect(pendingEl.textContent).toContain("Still confirming, so don't send it again");
+    }
+
+    // 2. Account switch while pay() is in flight -> failure keeps error visible and disables resending
+    {
+      let rejectPay: (e: unknown) => void = () => {};
+      const { host, setAccount } = mountControllable(() => new Promise((_, rej) => { rejectPay = rej; }));
+      const root = host.querySelector('.nq-cc')!;
+      startSend(host);
+
+      setAccount({ address: B, label: 'B' });
+      expect(root.classList.contains('nq-cc-show-send')).toBe(true);
+
+      rejectPay(new Error('rpc exploded'));
+      await settle();
+
+      expect(root.classList.contains('nq-cc-show-send')).toBe(true);
+      expect(host.querySelector('.nq-cc-send-error')?.textContent).not.toBe('');
+      expect((host.querySelector('.nq-cc-send-confirm') as HTMLButtonElement).disabled).toBe(true);
+    }
+
+    // 3. Account switch while pay() is in flight -> cancel closes sheet after settle
+    {
+      let rejectPay: (e: unknown) => void = () => {};
+      const { host, setAccount } = mountControllable(() => new Promise((_, rej) => { rejectPay = rej; }));
+      const root = host.querySelector('.nq-cc')!;
+      startSend(host);
+
+      setAccount({ address: B, label: 'B' });
+      expect(root.classList.contains('nq-cc-show-send')).toBe(true);
+
+      rejectPay(new Error('User rejected'));
+      await settle();
+
+      expect(root.classList.contains('nq-cc-show-send')).toBe(false);
+    }
+
+    // 4. Same account with different spacing/case closes nothing, including an open QR
+    {
+      const { host, setAccount } = mountControllable(async () => ({ txHash: 'ok' }));
+      const root = host.querySelector('.nq-cc')!;
+      (host.querySelector('.nq-cc-receive') as HTMLElement).click();
+      (host.querySelector('.nq-cc-qr-open') as HTMLElement).click();
+      expect(root.classList.contains('nq-cc-show-qr')).toBe(true);
+      const qrBefore = host.querySelector('.nq-cc-view-qr .nq-cc-qr')?.textContent;
+
+      setAccount({ address: A.replace(/\s+/g, '').toLowerCase(), label: 'A' });
+      await settle();
+
+      expect(root.classList.contains('nq-cc-show-qr')).toBe(true);
+      expect(root.classList.contains('nq-cc-show-receive')).toBe(true);
+      expect(host.querySelector('.nq-cc-view-qr .nq-cc-qr')?.textContent).toBe(qrBefore);
+    }
+
+    // 5. Null followed by the same address closes nothing when no other account came between;
+    //    another account in between DOES apply the switch
+    {
+      let rejectPay: (e: unknown) => void = () => {};
+      const { host, setAccount } = mountControllable(() => new Promise((_, rej) => { rejectPay = rej; }));
+      const root = host.querySelector('.nq-cc')!;
+      startSend(host);
+
+      setAccount(null);
+      setAccount({ address: A.replace(/\s+/g, '').toLowerCase(), label: 'A' });
+      rejectPay(new Error('User rejected'));
+      await settle();
+
+      expect(root.classList.contains('nq-cc-show-send')).toBe(true);
+    }
+    {
+      let rejectPay: (e: unknown) => void = () => {};
+      const { host, setAccount } = mountControllable(() => new Promise((_, rej) => { rejectPay = rej; }));
+      const root = host.querySelector('.nq-cc')!;
+      startSend(host);
+
+      setAccount(null);
+      setAccount({ address: B, label: 'B' });
+      setAccount({ address: A, label: 'A' });
+      rejectPay(new Error('User rejected'));
+      await settle();
+
+      expect(root.classList.contains('nq-cc-show-send')).toBe(false);
+    }
+    // Outside send: null followed by the same address after disconnect does not close an open EVM QR
+    {
+      const EVM = '0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+      const w = new Window();
+      for (const key of ['document', 'HTMLElement', 'navigator', 'localStorage', 'getComputedStyle', 'window']) {
+        (globalThis as unknown as Record<string, unknown>)[key] =
+          (w as unknown as Record<string, unknown>)[key];
+      }
+      const i18n = createI18n({ locales: mergeLocales(shellLocales), fallback: 'en' });
+      let account: { address: string; label: string } | null = { address: A, label: 'A' };
+      const listeners = new Set<(a: unknown) => void>();
+      const setAccount = (next: { address: string; label: string } | null) => {
+        account = next;
+        for (const l of listeners) l(account);
+      };
+      const wallet = {
+        mode: 'hub',
+        get account() { return account; },
+        connect: async () => account,
+        signAndSend: async () => ({ txHash: '' }),
+        pay: async () => ({ txHash: 'ok' }),
+        signMessage: async () => ({ address: '', message: '', publicKeyHex: '', signatureHex: '' }),
+        onAccountChange: (cb: (a: unknown) => void) => { listeners.add(cb); return () => listeners.delete(cb); },
+        disconnect: () => setAccount(null),
+      } as unknown as Wallet;
+      const host = w.document.createElement('div') as unknown as HTMLElement;
+      const fakeIcon = (addr: string) => { const s = document.createElement('span'); s.textContent = addr.slice(0, 9); return s; };
+      const fakeQr = (payload: string) => { const s = document.createElement('span'); s.textContent = payload; return s; };
+      mountMiniWallet(host, {
+        wallet, i18n, identicon: fakeIcon, qr: fakeQr,
+        assets: [{ ticker: 'USDC', network: 'Polygon', decimals: 6, address: EVM, balance: async () => 1_000_000n }],
+      });
+      await settle();
+      const root = host.querySelector('.nq-cc')!;
+      setAccount(null);
+      await settle();
+      (host.querySelector('.nq-al-row') as HTMLElement).click();
+      (host.querySelector('.nq-cc-qr-open') as HTMLElement).click();
+      expect(root.classList.contains('nq-cc-show-qr')).toBe(true);
+
+      setAccount({ address: A.replace(/\s+/g, '').toLowerCase(), label: 'A' });
+      await settle();
+      expect(root.classList.contains('nq-cc-show-qr')).toBe(true);
+    }
+  });
+
+  test('a payment that never settles does not freeze the menu on account switch and reopening send disables the button with sending text', async () => {
+    const w = new Window();
+    for (const key of ['document', 'HTMLElement', 'navigator', 'localStorage', 'getComputedStyle', 'window']) {
+      (globalThis as unknown as Record<string, unknown>)[key] =
+        (w as unknown as Record<string, unknown>)[key];
+    }
+    const i18n = createI18n({ locales: mergeLocales(shellLocales), fallback: 'en' });
+    let account: { address: string; label: string } | null = { address: A, label: 'Account A' };
+    const listeners = new Set<(a: unknown) => void>();
+    const setAccount = (next: { address: string; label: string } | null) => {
+      account = next;
+      for (const l of listeners) l(account);
+    };
+    let payCalls = 0;
+    const wallet = {
+      mode: 'hub',
+      get account() { return account; },
+      connect: async () => account,
+      signAndSend: async () => ({ txHash: '' }),
+      pay: () => {
+        payCalls += 1;
+        return new Promise<{ txHash: string }>(() => {});
+      },
+      signMessage: async () => ({ address: '', message: '', publicKeyHex: '', signatureHex: '' }),
+      onAccountChange: (cb: (a: unknown) => void) => { listeners.add(cb); return () => listeners.delete(cb); },
+      disconnect: () => setAccount(null),
+    } as unknown as Wallet;
+    const host = w.document.createElement('div') as unknown as HTMLElement;
+    const fakeIcon = (addr: string) => { const s = document.createElement('span'); s.textContent = addr.slice(0, 9); return s; };
+    const fakeQr = (payload: string) => { const s = document.createElement('span'); s.textContent = payload; return s; };
+    const handle = mountMiniWallet(host, {
+      wallet,
+      i18n,
+      balance: false,
+      identicon: fakeIcon,
+      qr: fakeQr,
+    });
+    const root = host.querySelector('.nq-cc')!;
+
+    // Start a payment from A that never settles, then open A's QR too
+    handle.open();
+    (host.querySelector('.nq-cc-send') as HTMLElement).click();
+    const addrField = host.querySelector('.nq-cc-addr-input') as HTMLTextAreaElement;
+    addrField.value = B;
+    addrField.dispatchEvent(new window.Event('input'));
+    const amount = host.querySelector('.nq-cc-view-send .nq-cc-amount-row .nq-cc-input') as HTMLInputElement;
+    amount.value = '1';
+    amount.dispatchEvent(new window.Event('input'));
+    (host.querySelector('.nq-cc-send-confirm') as HTMLButtonElement).click();
+    expect(payCalls).toBe(1);
+
+    // Close menu, reopen, and open A's QR while payment is still in flight
+    handle.close();
+    handle.open();
+    (host.querySelector('.nq-cc-receive') as HTMLElement).click();
+    (host.querySelector('.nq-cc-qr-open') as HTMLElement).click();
+    expect(root.classList.contains('nq-cc-show-qr')).toBe(true);
+    expect(host.querySelector('.nq-cc-view-qr .nq-cc-qr')?.textContent).toContain(A.replace(/\s+/g, ''));
+
+    // Switch account A -> B while the payment has never settled:
+    // menu name updates immediately and A's QR closes (never keeps A's address).
+    setAccount({ address: B, label: 'Account B' });
+    expect(host.querySelector('.nq-cc-name')?.textContent).toBe('Account B');
+    expect(host.querySelector('.nq-cc-face-label')?.textContent).toBe('Account B');
+    expect(root.classList.contains('nq-cc-show-qr')).toBe(false);
+    expect(host.querySelector('.nq-cc-view-qr .nq-cc-qr')?.textContent).toBe('');
+
+    // Reopening the send sheet while that payment is still open disables the button,
+    // shows A as the sender (not B), and shows "Sending" (not "Sent" / pending text).
+    (host.querySelector('.nq-cc-send') as HTMLElement).click();
+    expect(root.classList.contains('nq-cc-show-send')).toBe(true);
+    const confirmBtn = host.querySelector('.nq-cc-send-confirm') as HTMLButtonElement;
+    const msgEl = host.querySelector('.nq-cc-send-error') as HTMLElement;
+    const senderNameEl = host.querySelector('.nq-cc-parties .nq-cc-party:first-child .nq-cc-party-name') as HTMLElement;
+    const senderIconEl = host.querySelector('.nq-cc-parties .nq-cc-party:first-child .nq-cc-party-icon') as HTMLElement;
+    expect(senderNameEl.textContent).toBe('Account A');
+    expect(senderIconEl.textContent).toBe(A.slice(0, 9));
+    expect(confirmBtn.disabled).toBe(true);
+    expect(confirmBtn.textContent).toBe(i18n.t('shell.sending'));
+    expect(msgEl.textContent).toBe(i18n.t('shell.sending'));
+    expect(msgEl.textContent).not.toContain('Sent');
+    expect(host.querySelector('.nq-cc-view-send')?.classList.contains('nq-cc-sent')).toBe(false);
+
+    // Typing a fresh recipient/amount must NOT re-enable the send button.
+    addrField.value = A;
+    addrField.dispatchEvent(new window.Event('input'));
+    amount.value = '2';
+    amount.dispatchEvent(new window.Event('input'));
+    expect(confirmBtn.disabled).toBe(true);
+    expect(msgEl.textContent).toBe(i18n.t('shell.sending'));
+    confirmBtn.click();
+    expect(payCalls).toBe(1);
+
+    handle.destroy();
+  });
+
+  test('reopened in-flight send keeps sender A and uses Sending across languages until wallet answers pending', async () => {
+    const w = new Window();
+    for (const key of ['document', 'HTMLElement', 'navigator', 'localStorage', 'getComputedStyle', 'window']) {
+      (globalThis as unknown as Record<string, unknown>)[key] =
+        (w as unknown as Record<string, unknown>)[key];
+    }
+    const i18n = createI18n({ locales: mergeLocales(shellLocales), fallback: 'en' });
+    let account: { address: string; label: string } | null = { address: A, label: 'Account A' };
+    const listeners = new Set<(a: unknown) => void>();
+    const setAccount = (next: { address: string; label: string } | null) => {
+      account = next;
+      for (const l of listeners) l(account);
+    };
+    let rejectPay!: (err: unknown) => void;
+    const wallet = {
+      mode: 'hub',
+      get account() { return account; },
+      connect: async () => account,
+      signAndSend: async () => ({ txHash: '' }),
+      pay: () => new Promise<{ txHash: string }>((_, rej) => { rejectPay = rej; }),
+      signMessage: async () => ({ address: '', message: '', publicKeyHex: '', signatureHex: '' }),
+      onAccountChange: (cb: (a: unknown) => void) => { listeners.add(cb); return () => listeners.delete(cb); },
+      disconnect: () => setAccount(null),
+    } as unknown as Wallet;
+    const host = w.document.createElement('div') as unknown as HTMLElement;
+    const fakeIcon = (addr: string) => { const s = document.createElement('span'); s.textContent = addr.slice(0, 9); return s; };
+    const handle = mountMiniWallet(host, {
+      wallet,
+      i18n,
+      balance: false,
+      identicon: fakeIcon,
+    });
+
+    // Start payment from A while wallet has not answered yet
+    handle.open();
+    (host.querySelector('.nq-cc-send') as HTMLElement).click();
+    const addrField = host.querySelector('.nq-cc-addr-input') as HTMLTextAreaElement;
+    addrField.value = B;
+    addrField.dispatchEvent(new window.Event('input'));
+    const amount = host.querySelector('.nq-cc-view-send .nq-cc-amount-row .nq-cc-input') as HTMLInputElement;
+    amount.value = '1';
+    amount.dispatchEvent(new window.Event('input'));
+    (host.querySelector('.nq-cc-send-confirm') as HTMLButtonElement).click();
+
+    // Close menu, switch A -> B, reopen send sheet while wallet is still asking
+    handle.close();
+    handle.open();
+    setAccount({ address: B, label: 'Account B' });
+    (host.querySelector('.nq-cc-send') as HTMLElement).click();
+
+    const viewSend = host.querySelector('.nq-cc-view-send') as HTMLElement;
+    const confirmBtn = host.querySelector('.nq-cc-send-confirm') as HTMLButtonElement;
+    const msgEl = host.querySelector('.nq-cc-send-error') as HTMLElement;
+    const senderNameEl = host.querySelector('.nq-cc-parties .nq-cc-party:first-child .nq-cc-party-name') as HTMLElement;
+    const senderIconEl = host.querySelector('.nq-cc-parties .nq-cc-party:first-child .nq-cc-party-icon') as HTMLElement;
+    const doneLabel = host.querySelector('.nq-cc-send-done > span:not(.nq-cc-send-pending)') as HTMLElement;
+    const pendingLabel = host.querySelector('.nq-cc-send-pending') as HTMLElement;
+
+    expect(senderNameEl.textContent).toBe('Account A');
+    expect(senderIconEl.textContent).toBe(A.slice(0, 9));
+    expect(confirmBtn.disabled).toBe(true);
+    expect(confirmBtn.textContent).toBe('Sending');
+    expect(msgEl.textContent).toBe('Sending');
+    expect(viewSend.classList.contains('nq-cc-sent')).toBe(false);
+
+    // Every bundled locale has existing shell.sending and shell.sendPending strings
+    for (const lang of Object.keys(shellLocales)) {
+      const sending = shellLocales[lang]?.['shell.sending'];
+      const pending = shellLocales[lang]?.['shell.sendPending'];
+      expect(sending, `${lang} shell.sending`).toBeTruthy();
+      expect(pending, `${lang} shell.sendPending`).toBeTruthy();
+      i18n.setLanguage(lang);
+      expect(msgEl.textContent, `${lang} in-flight message`).toBe(sending!);
+      expect(msgEl.textContent, `${lang} in-flight not pending`).not.toBe(pending!);
+      expect(confirmBtn.textContent, `${lang} in-flight button`).toBe(sending!);
+    }
+
+    i18n.setLanguage('en');
+    // Only after the wallet answers PENDING does the sheet show the pending text
+    rejectPay(new Error('PENDING: transaction still confirming'));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(viewSend.classList.contains('nq-cc-sent')).toBe(true);
+    expect(doneLabel.hidden).toBe(true);
+    expect(pendingLabel.hidden).toBe(false);
+    expect(pendingLabel.textContent).toBe(i18n.t('shell.sendPending'));
+
+    handle.destroy();
+  });
+
+  test('null followed by the same address keeps an open QR open, while a real disconnect closes it after a short delay', async () => {
+    const w = new Window();
+    for (const key of ['document', 'HTMLElement', 'navigator', 'localStorage', 'getComputedStyle', 'window']) {
+      (globalThis as unknown as Record<string, unknown>)[key] =
+        (w as unknown as Record<string, unknown>)[key];
+    }
+    const i18n = createI18n({ locales: mergeLocales(shellLocales), fallback: 'en' });
+    let account: { address: string; label: string } | null = { address: A, label: 'A' };
+    const listeners = new Set<(a: unknown) => void>();
+    const setAccount = (next: { address: string; label: string } | null) => {
+      account = next;
+      for (const l of listeners) l(account);
+    };
+    const wallet = {
+      mode: 'hub',
+      get account() { return account; },
+      connect: async () => account,
+      signAndSend: async () => ({ txHash: '' }),
+      pay: async () => ({ txHash: 'ok' }),
+      signMessage: async () => ({ address: '', message: '', publicKeyHex: '', signatureHex: '' }),
+      onAccountChange: (cb: (a: unknown) => void) => { listeners.add(cb); return () => listeners.delete(cb); },
+      disconnect: () => setAccount(null),
+    } as unknown as Wallet;
+    const host = w.document.createElement('div') as unknown as HTMLElement;
+    const fakeIcon = (addr: string) => { const s = document.createElement('span'); s.textContent = addr.slice(0, 9); return s; };
+    const fakeQr = (payload: string) => { const s = document.createElement('span'); s.textContent = payload; return s; };
+    const handle = mountMiniWallet(host, {
+      wallet,
+      i18n,
+      balance: false,
+      identicon: fakeIcon,
+      qr: fakeQr,
+    });
+    const root = host.querySelector('.nq-cc')!;
+
+    // 1. Open QR for A, emit null then same address (synchronously and after 5ms) -> QR stays open
+    (host.querySelector('.nq-cc-receive') as HTMLElement).click();
+    (host.querySelector('.nq-cc-qr-open') as HTMLElement).click();
+    expect(root.classList.contains('nq-cc-show-qr')).toBe(true);
+    const qrBefore = host.querySelector('.nq-cc-view-qr .nq-cc-qr')?.textContent;
+
+    setAccount(null);
+    setAccount({ address: A.replace(/\s+/g, '').toLowerCase(), label: 'A' });
+    await settle();
+    expect(root.classList.contains('nq-cc-show-qr')).toBe(true);
+    expect(root.classList.contains('nq-cc-show-receive')).toBe(true);
+    expect(host.querySelector('.nq-cc-view-qr .nq-cc-qr')?.textContent).toBe(qrBefore);
+
+    setAccount(null);
+    await new Promise((r) => setTimeout(r, 5));
+    setAccount({ address: A, label: 'A' });
+    await settle();
+    expect(root.classList.contains('nq-cc-show-qr')).toBe(true);
+    expect(host.querySelector('.nq-cc-view-qr .nq-cc-qr')?.textContent).toBe(qrBefore);
+
+    // 2. Null followed by a DIFFERENT account B closes QR immediately
+    setAccount(null);
+    setAccount({ address: B, label: 'B' });
+    expect(root.classList.contains('nq-cc-show-qr')).toBe(false);
+    expect(host.querySelector('.nq-cc-view-qr .nq-cc-qr')?.textContent).toBe('');
+
+    // 3. Real disconnect (null with no reconnect) closes QR after the short delay
+    (host.querySelector('.nq-cc-receive') as HTMLElement).click();
+    (host.querySelector('.nq-cc-qr-open') as HTMLElement).click();
+    expect(root.classList.contains('nq-cc-show-qr')).toBe(true);
+
+    setAccount(null);
+    // Not closed on the bare null alone
+    expect(root.classList.contains('nq-cc-show-qr')).toBe(true);
+    // Closed once the short delay elapses
+    await settle();
+    expect(root.classList.contains('nq-cc-show-qr')).toBe(false);
+    expect(root.classList.contains('nq-cc-show-receive')).toBe(false);
+    expect(host.querySelector('.nq-cc-view-qr .nq-cc-qr')?.textContent).toBe('');
+
+    handle.destroy();
+  });
+
   // Hashmark's wallet is an adapter over a betting key, where connect() means
   // "set up betting" and can route to onboarding. Offering that as "Switch
   // account" describes an action the app does not have.

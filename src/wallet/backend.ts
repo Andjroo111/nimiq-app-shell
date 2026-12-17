@@ -2,6 +2,7 @@
 // and createWallet routes the unified API to whichever one the runtime selected.
 
 import type { Account, SendArgs, SendResult, SignMessageResult } from './types';
+import { addressFromPublicKey, normalizeAddress, toBytes } from '../vendor/settlement/sign-message';
 
 export interface WalletBackend {
   readonly mode: 'miniapp' | 'hub';
@@ -63,4 +64,19 @@ export function bytesToHex(bytes: Uint8Array): string {
   let hex = '';
   for (const b of bytes) hex += b.toString(16).padStart(2, '0');
   return hex;
+}
+
+/** Derive the signing NQ address from the returned Ed25519 public key (or a
+ *  valid claimed signer when the key is not 32 bytes). Falls back to `fallback`
+ *  when the signer cannot be worked out. */
+export function resolveSignerAddress(
+  publicKey: Uint8Array | string | null | undefined,
+  fallback: string,
+  claimedSigner?: unknown,
+): string {
+  const bytes = publicKey != null ? toBytes(publicKey) : null;
+  if (bytes && bytes.length === 32) return addressFromPublicKey(bytes);
+  const claimed = normalizeAddress(claimedSigner);
+  if (claimed) return claimed;
+  return fallback;
 }

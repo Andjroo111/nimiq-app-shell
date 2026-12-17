@@ -875,6 +875,27 @@ describe('only our own sign-in text is ever signed', () => {
       expect(expectedChallenge('nimiq.cool', n)).toBeNull();
     }
   });
+
+  test('refuses a signature whose address does not match the connected account and caches no token', async () => {
+    const OTHER = 'NQ21 8LNC MJD3 D7T4 8FSX N5M8 5V2M A9GY 4KUJ';
+    const w = makeWallet();
+    w.signMessage = async (message: string) => ({
+      address: OTHER,
+      message,
+      publicKeyHex: '22'.repeat(32),
+      signatureHex: 'cd'.repeat(64),
+      prefix: 'signed-message',
+    });
+    const c = createRateClient({ app: 'nimiq.cool', server: SERVER, wallet: w });
+    await c.prefetch();
+    const auth = c.authorize();
+    expect(auth).not.toBe('not-connected');
+    expect(auth).not.toBe('not-ready');
+    const res = await (auth as Promise<string | { error: string }>);
+    expect(res).toEqual({ error: 'shell.rateErrSign' });
+    expect(calls.filter((x) => path(x) === 'POST /api/session')).toHaveLength(0);
+    expect(c.hasToken()).toBe(false);
+  });
 });
 
 describe('strict CSP', () => {

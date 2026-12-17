@@ -5,7 +5,8 @@
 import { describe, expect, test } from 'bun:test';
 import { HubBackend } from './hub-backend';
 
-const ADDR = 'NQ07 0000 0000 0000 0000 0000 0000 0000 0000';
+// Matches the 32 zero-byte dummy public key returned by fakeClient below.
+const ADDR = 'NQ73 H7MG SSLA D4ES UB6H BT83 D69H RQ59 97NA';
 
 function fakeClient(log: string[]) {
   return {

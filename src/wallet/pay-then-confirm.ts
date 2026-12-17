@@ -31,15 +31,85 @@ export type PayThenConfirmResult =
 // aborted", "WebView closed" or a timeout can all follow a broadcast. Only an
 // unmistakable user refusal is `cancelled`, only a refusal that can only happen
 // before signing is `failed`; everything else is `pending` (outcome unknown).
-const USER_REFUSAL = /\buser\b[^.]{0,40}\b(reject|rejected|denied|deny|cancel|cancell?ed|declin|dismiss|closed)\b|^\s*(request\s+)?(rejected|cancell?ed|denied)\s*(by\s+user)?\.?\s*$|action_rejected|\b4001\b/i;
+const EXPLICIT_USER_REFUSAL =
+  /\buser\b[^.]{0,40}\b(reject(?:ed)?|denied|deny|cancell?ed|cancel|declin(?:ed|e)?|dismiss(?:ed)?)\b|\b(reject(?:ed)?|denied|cancell?ed|declined)\s+by\s+(?:the\s+)?user\b/i;
+const BARE_REFUSAL =
+  /^\s*(request\s+)?(rejected|cancell?ed|denied)\s*\.?\s*$|\buser\b[^.]{0,40}\bclosed\b|action_rejected|\b4001\b/i;
+// Any text saying the transaction was sent, broadcast or is pending always
+// stays locked, unless explicitly negated (e.g. "no transaction was sent",
+// "could not be sent", "was not broadcast") or referring to a "pending request"
+// rather than the payment itself. Stripping only those safe phrases before
+// checking ensures text holding both a negated and a plain statement still
+// stays locked.
+const NEGATED_SENT =
+  /\b(?:no\s+(?:transaction|tx|payment|transfer|funds)(?:\s+(?:was|were|has\s+been|have\s+been|could\s+be|can\s+be))?|nothing(?:\s+(?:was|has\s+been))?|not(?:\s+(?:yet|been))?|never(?:\s+(?:was|were|been|has\s+been))?|(?:was|were|is|are)\s+not(?:\s+yet)?|(?:wasn|weren|isn|aren)['’]t(?:\s+yet)?|(?:has|have)\s+not\s+been|(?:hasn|haven)['’]t\s+been|(?:could|can)\s+not\s+be|(?:couldn|can)['’]t\s+be|cannot\s+be)\s+(?:sent|broadcast(?:ed)?)\b/gi;
+const PENDING_REQUEST = /\bpending\s+requests?\b/gi;
+const MAY_HAVE_SENT = /\b(?:sent|broadcast(?:ed|ing)?|pending)\b/i;
 const PRE_SIGN_REFUSAL =
-  /\binsufficient (balance|funds)\b|\binvalid (recipient|address|amount|value)\b|\bno (provider|wallet)\b|\bnot installed\b|\bnot connected\b|\bamount (must|should) be\b/i;
+  /\binsufficient (balance|funds)\b|\binvalid (recipient|address|amount|value)\b|\bno (provider|wallet)\b|\bnot installed\b|\bnot connected\b|\bamount (must|should) be\b|\bnothing was sent\b|\bconnect a wallet before (paying|sending)\b/i;
+const REFUSAL_TYPES = new Set([
+  'USER_REJECTED',
+  'PERMISSION_DENIED',
+  'USER_CANCELLED',
+  'USER_CANCELED',
+  'ACTION_REJECTED',
+]);
+const REFUSAL_STRING_CODES = new Set(['4001', 'ACTION_REJECTED']);
+
+function mentionsSentOrPending(message: string): boolean {
+  return MAY_HAVE_SENT.test(message.replace(NEGATED_SENT, ' ').replace(PENDING_REQUEST, ' '));
+}
+
+function hasSentOrPendingText(input: unknown, seen = new Set<object>()): boolean {
+  if (typeof input === 'string') return mentionsSentOrPending(input);
+  if (!input || typeof input !== 'object' || seen.has(input)) return false;
+  seen.add(input);
+  const obj = input as { message?: unknown; cause?: unknown; error?: unknown; data?: unknown; reason?: unknown };
+  if (typeof obj.message === 'string' && mentionsSentOrPending(obj.message)) return true;
+  for (const child of [obj.cause, obj.error, obj.data, obj.reason]) {
+    if (hasSentOrPendingText(child, seen)) return true;
+  }
+  return false;
+}
+
+function inspectCodeAndType(
+  input: unknown,
+  seen = new Set<object>(),
+): { hasTypeOrCode: boolean; isRefusal: boolean } {
+  if (!input || typeof input !== 'object') return { hasTypeOrCode: false, isRefusal: false };
+  if (seen.has(input)) return { hasTypeOrCode: false, isRefusal: false };
+  seen.add(input);
+  const obj = input as { code?: unknown; type?: unknown; cause?: unknown; error?: unknown };
+  const hasCode =
+    (typeof obj.code === 'number' && !Number.isNaN(obj.code)) ||
+    (typeof obj.code === 'string' && obj.code.trim() !== '');
+  const hasType = typeof obj.type === 'string' && obj.type.trim() !== '';
+  let hasTypeOrCode = hasCode || hasType;
+  let isRefusal =
+    obj.code === 4001 ||
+    (typeof obj.code === 'string' && REFUSAL_STRING_CODES.has(obj.code.trim().toUpperCase())) ||
+    (hasType && REFUSAL_TYPES.has((obj.type as string).trim().toUpperCase()));
+  for (const child of [obj.cause, obj.error]) {
+    const sub = inspectCodeAndType(child, seen);
+    if (sub.hasTypeOrCode) hasTypeOrCode = true;
+    if (sub.isRefusal) isRefusal = true;
+  }
+  return { hasTypeOrCode, isRefusal };
+}
 
 function sendErrorOutcome(e: unknown): PayThenConfirmResult {
   const err = describeWalletError(e);
-  const code = (e as { code?: unknown } | null)?.code;
   if (err.kind === 'pending') return { state: 'pending', handle: null, message: err.message };
-  if (code === 4001 || USER_REFUSAL.test(err.message)) return { state: 'cancelled' };
+  if (mentionsSentOrPending(err.message) || hasSentOrPendingText(e)) {
+    return { state: 'pending', handle: null, message: `outcome unknown: ${err.message}` };
+  }
+  const { hasTypeOrCode, isRefusal } = inspectCodeAndType(e);
+  if (isRefusal || EXPLICIT_USER_REFUSAL.test(err.message)) {
+    return { state: 'cancelled' };
+  }
+  if (!hasTypeOrCode && BARE_REFUSAL.test(err.message)) {
+    return { state: 'cancelled' };
+  }
   if (PRE_SIGN_REFUSAL.test(err.message)) return { state: 'failed', error: err.message };
   return { state: 'pending', handle: null, message: `outcome unknown: ${err.message}` };
 }

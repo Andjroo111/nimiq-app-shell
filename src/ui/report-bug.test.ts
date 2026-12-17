@@ -3,16 +3,19 @@
 // here is the validation contract and the wire format, because those are what a
 // host's server parses and what a failed send has to survive.
 import { afterEach, describe, expect, test } from 'bun:test';
+import { Window } from 'happy-dom';
 import {
   validateFeedbackInput,
   submitFeedback,
   submitToBot,
   scrubAddresses,
   defaultReportBugRepo,
+  openReportBugSheet,
   REPORTABLE_REPOS,
   type FeedbackInput,
 } from './report-bug';
-import { shellLocales } from '../locales';
+import { createI18n } from '../i18n';
+import { mergeLocales, shellLocales } from '../locales';
 
 const valid: FeedbackInput = {
   type: 'bug',
@@ -256,6 +259,58 @@ describe('submitFeedback', () => {
     expect(result.ok).toBe(false);
     expect(result.error).toBe('feedback channel not configured');
     expect(result.fallbackMailto).toBe('mailto:a@b.c');
+  });
+
+  test('rejects non-mailto fallbackMailto schemes and non-string error/fallbackMailto fields', async () => {
+    for (const bad of ['javascript:alert(1)', 'https://evil.example/', 'data:text/html,<script>', 'mailto:', '  javascript:void(0)']) {
+      globalThis.fetch = stubFetch({
+        ok: false,
+        status: 503,
+        json: async () => ({ error: 'down', fallbackMailto: bad }),
+      });
+      const res = await submitFeedback('/api/feedback', valid);
+      expect(res.ok).toBe(false);
+      expect(res.fallbackMailto).toBeUndefined();
+    }
+
+    globalThis.fetch = stubFetch({
+      ok: false,
+      status: 503,
+      json: async () => ({ error: 123, fallbackMailto: {} }),
+    });
+    const nonString = await submitFeedback('/api/feedback', valid);
+    expect(nonString.ok).toBe(false);
+    expect(typeof nonString.error).toBe('string');
+    expect(nonString.fallbackMailto).toBeUndefined();
+  });
+
+  test('openReportBugSheet never renders a javascript: link and survives non-string server error fields', async () => {
+    const i18n = createI18n({ locales: mergeLocales(shellLocales), fallback: 'en', initial: 'en' });
+    const submitOnce = async (payload: unknown) => {
+      const w = new Window();
+      const doc = w.document as unknown as Document;
+      globalThis.fetch = stubFetch({ ok: false, status: 503, json: async () => payload });
+      openReportBugSheet(doc, i18n, { endpoint: '/api/feedback', diagnostics: false });
+      (doc.getElementById('nq-fb-summary') as HTMLInputElement).value = valid.title;
+      (doc.getElementById('nq-fb-details') as HTMLTextAreaElement).value = valid.description;
+      (doc.getElementById('nq-fb-send') as HTMLButtonElement).click();
+      await new Promise((r) => setTimeout(r, 20));
+      return doc.getElementById('nq-fb-error')!;
+    };
+
+    const errJs = await submitOnce({ error: 'down', fallbackMailto: 'javascript:alert(1)' });
+    expect(errJs.querySelector('a')).toBeNull();
+    expect(errJs.textContent).toContain('down');
+
+    const errBadTypes = await submitOnce({ error: 123, fallbackMailto: {} });
+    expect(errBadTypes.querySelector('a')).toBeNull();
+    expect(errBadTypes.style.display).toBe('block');
+    expect(errBadTypes.textContent).toContain('503');
+
+    const errGood = await submitOnce({ error: 'down', fallbackMailto: 'mailto:help@nimiq.com' });
+    const link = errGood.querySelector('a');
+    expect(link).not.toBeNull();
+    expect(link!.getAttribute('href')).toBe('mailto:help@nimiq.com');
   });
 
   test('a non-JSON error body still produces a usable message', async () => {

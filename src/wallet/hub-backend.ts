@@ -13,7 +13,7 @@
 // falls back to a dead localhost endpoint. So we pin hub.nimiq.com explicitly.
 
 import type { Account, SendArgs, SendResult, SignMessageResult } from './types';
-import { type WalletBackend, dataToBytes, bytesToHex } from './backend';
+import { type WalletBackend, dataToBytes, bytesToHex, resolveSignerAddress } from './backend';
 
 const DEFAULT_HUB_ENDPOINT = 'https://hub.nimiq.com';
 
@@ -216,7 +216,7 @@ export class HubBackend implements WalletBackend {
       signer,
       message,
     }).then((result) => ({
-      address: signer,
+      address: resolveSignerAddress(result.signerPublicKey, signer, result.signer),
       message,
       publicKeyHex: bytesToHex(result.signerPublicKey),
       signatureHex: bytesToHex(result.signature),

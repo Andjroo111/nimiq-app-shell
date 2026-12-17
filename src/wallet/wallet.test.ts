@@ -3,6 +3,7 @@ import { createWallet } from './index';
 import { detectModeSync } from './detect';
 import type { MiniAppProvider } from './miniapp-backend';
 import type { HubClient } from './hub-backend';
+import { addressFromPublicKey } from '../vendor/settlement/sign-message';
 
 // ---- fakes -----------------------------------------------------------------
 
@@ -174,8 +175,10 @@ describe('miniapp wallet', () => {
   });
 
   test('signMessage passes hex publicKey/signature through with the connected address', async () => {
+    const connected = addressFromPublicKey(new Uint8Array(32).fill(0xab));
     let captured: unknown = null;
     const provider = fakeMiniAppProvider({
+      listAccounts: async () => [connected],
       sign: async (m) => {
         captured = m;
         return { publicKey: 'ab'.repeat(32), signature: 'cd'.repeat(64) };
@@ -187,7 +190,7 @@ describe('miniapp wallet', () => {
     const proof = await w.signMessage('demo:sign-in:nonce123:1700000000000');
     expect(captured).toBe('demo:sign-in:nonce123:1700000000000');
     expect(proof).toEqual({
-      address: 'NQ07 0000 0000 0000 0000 0000 0000 0000 0000',
+      address: connected,
       message: 'demo:sign-in:nonce123:1700000000000',
       publicKeyHex: 'ab'.repeat(32),
       signatureHex: 'cd'.repeat(64),
@@ -224,6 +227,28 @@ describe('miniapp wallet', () => {
     const w = createWallet({}, { miniApp: { provider } });
     await w.connect();
     await expect(w.signMessage('m')).rejects.toThrow(/user rejected/);
+  });
+
+  test('signMessage reports the address derived from the signing public key, falling back when unusable', async () => {
+    const addrA = addressFromPublicKey(new Uint8Array(32).fill(0x11));
+    const addrB = addressFromPublicKey(new Uint8Array(32).fill(0x22));
+    const provider = fakeMiniAppProvider({
+      listAccounts: async () => [addrA],
+      sign: async () => ({ publicKey: '22'.repeat(32), signature: 'cd'.repeat(64) }),
+    });
+    setWindow({ nimiqPay: {}, nimiq: provider });
+    const w = createWallet({}, { miniApp: { provider } });
+    await w.connect();
+    const proof = await w.signMessage('m');
+    expect(proof.address).toBe(addrB);
+
+    const shortProvider = fakeMiniAppProvider({
+      listAccounts: async () => [addrA],
+      sign: async () => ({ publicKey: 'not-a-key', signature: 'cd'.repeat(64) }),
+    });
+    const w2 = createWallet({}, { miniApp: { provider: shortProvider } });
+    await w2.connect();
+    expect((await w2.signMessage('m')).address).toBe(addrA);
   });
 });
 
@@ -329,6 +354,49 @@ describe('hub wallet', () => {
     setWindow({});
     const w = createWallet({}, { hub: { client: fakeHubClient(), isMobile: false } });
     await expect(w.signMessage('m')).rejects.toThrow(/connect/i);
+  });
+
+  test('signMessage reports the actual signer derived from signerPublicKey, falling back when unusable', async () => {
+    const addrA = addressFromPublicKey(new Uint8Array(32).fill(0x11));
+    const pkB = new Uint8Array(32).fill(0x22);
+    const addrB = addressFromPublicKey(pkB);
+    const client = fakeHubClient({
+      chooseAddress: async () => ({ address: addrA, label: 'A' }),
+      signMessage: async () => ({
+        signer: addrB,
+        signerPublicKey: pkB,
+        signature: new Uint8Array(64).fill(0xcd),
+      }),
+    });
+    setWindow({});
+    const w = createWallet({ appName: 'Demo' }, { hub: { client, isMobile: false } });
+    await w.connect();
+    const proof = await w.signMessage('hello');
+    expect(proof.address).toBe(addrB);
+
+    const mismatchedSignerClient = fakeHubClient({
+      chooseAddress: async () => ({ address: addrA, label: 'A' }),
+      signMessage: async () => ({
+        signer: addrA,
+        signerPublicKey: pkB,
+        signature: new Uint8Array(64).fill(0xcd),
+      }),
+    });
+    const wMismatch = createWallet({ appName: 'Demo' }, { hub: { client: mismatchedSignerClient, isMobile: false } });
+    await wMismatch.connect();
+    expect((await wMismatch.signMessage('hello')).address).toBe(addrB);
+
+    const fallbackClient = fakeHubClient({
+      chooseAddress: async () => ({ address: addrA, label: 'A' }),
+      signMessage: async () => ({
+        signer: '',
+        signerPublicKey: new Uint8Array([0x01, 0x02]),
+        signature: new Uint8Array([0x03]),
+      }),
+    });
+    const w2 = createWallet({ appName: 'Demo' }, { hub: { client: fallbackClient, isMobile: false } });
+    await w2.connect();
+    expect((await w2.signMessage('hello')).address).toBe(addrA);
   });
 });
 

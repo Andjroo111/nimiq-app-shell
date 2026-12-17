@@ -2646,8 +2646,17 @@ export function mountMiniWallet(
       el('span', 'nq-cc-contact-bar', slot);
     }
   }
+  let sendInFlight = false;
+  let sendStartedAccount: { address: string; label: string } | null = null;
+  let sendStartedAddress: string | null = null;
+  let sawOtherAccountWhileSending = false;
+  let deferredAccountChange = false;
+  let sendStaleAccount = false;
+  let sentCloseTimer: number | undefined;
+
   // ---- step two: how much -------------------------------------------------
   viewHeader(viewSend, 'shell.setAmount', () => {
+    if (sendStaleAccount || sendInFlight) { closeSend(); return; }
     // Back goes to the address step, NOT out of the flow: an amount you want
     // to change is a different correction from a recipient you want to change,
     // and losing the address to fix a typo in the number is the worst of both.
@@ -2799,7 +2808,7 @@ export function mountMiniWallet(
     // gated on the amount alone. okAddress stays in the condition as a belt: a
     // step-two with an invalid address should never be reachable, and if it
     // ever is, it must not be able to pay.
-    sendConfirm.disabled = !(okAddress && okAmount);
+    sendConfirm.disabled = !(okAddress && okAmount) || sendStaleAccount || sendInFlight;
   }
   recipientInput.addEventListener('input', validateSend);
   amountInput.addEventListener('input', validateSend);
@@ -2809,7 +2818,7 @@ export function mountMiniWallet(
    *  "am I paying the right person" and "from which of my accounts" are two
    *  questions and this screen is the last place to ask either. */
   function renderParties(): void {
-    const from = wallet?.account;
+    const from = sendInFlight && sendStartedAccount ? sendStartedAccount : wallet?.account;
     if (!from) return;
     senderName.textContent = from.label || formatAddressBlocks(from.address).slice(0, 9);
     const blocks = compactRecipient().match(/.{1,4}/g) ?? [];
@@ -2870,14 +2879,26 @@ export function mountMiniWallet(
   function openSend(): void {
     if (identity) return;
     if (!wallet?.account) return;
-    sendError.textContent = '';
+    window.clearTimeout(sentCloseTimer);
+    sentCloseTimer = undefined;
+    sendStaleAccount = false;
+    sendError.textContent = sendInFlight ? i18n.t('shell.sending') : '';
     viewSend.classList.remove('nq-cc-sent');
     sendDoneLabel.hidden = false;
     sendPendingLabel.hidden = true;
-    availableHint.textContent =
-      balanceLuna !== null ? `${i18n.t('shell.available')}: ${fmtNim(balanceLuna)} NIM` : '';
     names?.reset();
     validateSend();
+    if (sendInFlight) {
+      renderParties();
+      root.classList.remove('nq-cc-show-sendto');
+      root.classList.add('nq-cc-show-send');
+      fitAmount();
+      fadeOverflow(senderName);
+      fadeOverflow(recipientPartyName);
+      return;
+    }
+    availableHint.textContent =
+      balanceLuna !== null ? `${i18n.t('shell.available')}: ${fmtNim(balanceLuna)} NIM` : '';
     // Step ONE, always. A flow that reopened on the amount sheet would be
     // offering to pay whoever was in the field last time.
     root.classList.add('nq-cc-show-sendto');
@@ -2893,6 +2914,9 @@ export function mountMiniWallet(
     if (!options.createCashlink && wallet.createCashlink) void wallet.prepareSigning?.().catch(() => {});
   }
   function closeSend(): void {
+    window.clearTimeout(sentCloseTimer);
+    sentCloseTimer = undefined;
+    sendStaleAccount = false;
     root.classList.remove('nq-cc-show-send');
     root.classList.remove('nq-cc-show-sendto');
   }
@@ -2915,21 +2939,32 @@ export function mountMiniWallet(
     amountInput.value = '';
     fitAmount();
     balanceFetchedAt = 0; // the balance just changed — refetch on next look
-    window.setTimeout(() => {
+    window.clearTimeout(sentCloseTimer);
+    sentCloseTimer = window.setTimeout(() => {
+      sentCloseTimer = undefined;
       closeSend();
       void refreshBalance(true);
     }, pending ? 4000 : 1800);
   }
 
   sendConfirm.addEventListener('click', async () => {
-    if (!wallet) return; // language-only: the send view is never reachable
+    if (!wallet || sendInFlight) return; // language-only: the send view is never reachable
     const compact = compactRecipient();
     const spaced = compact.replace(/(.{4})(?=.)/g, '$1 ');
     // Captured before the wallet dialog: the account could change under it.
-    const sender = wallet.account?.address ?? '';
+    const senderAccount = wallet.account
+      ? { address: wallet.account.address, label: wallet.account.label }
+      : null;
+    const sender = senderAccount?.address ?? '';
+    sendInFlight = true;
+    sendStartedAccount = senderAccount;
+    sendStartedAddress = normAddress(sender);
+    sawOtherAccountWhileSending = false;
+    deferredAccountChange = false;
     sendConfirm.disabled = true;
     sendError.textContent = '';
     sendConfirm.textContent = i18n.t('shell.sending');
+    let keepSendOpen = false;
     try {
       const message = messageInput.value.trim();
       const result = await wallet.pay({
@@ -2939,6 +2974,7 @@ export function mountMiniWallet(
       });
       if (result) {
         markSent(spaced, false, sender);
+        keepSendOpen = true;
       } else {
         // mobile redirect flow: the page is navigating to the wallet
         closeSend();
@@ -2950,11 +2986,30 @@ export function mountMiniWallet(
       const f = describeSendFailure(err);
       // The hint replaces the generic line: it already says what went wrong,
       // and joining two sentences breaks punctuation in zh, ko and hi.
-      if (f.kind === 'pending') markSent(spaced, true, sender);
-      else if (f.kind !== 'cancelled') sendError.textContent = i18n.t(f.hintKey ?? 'shell.sendFailed');
+      if (f.kind === 'pending') {
+        markSent(spaced, true, sender);
+        keepSendOpen = true;
+      } else if (f.kind !== 'cancelled') {
+        sendError.textContent = i18n.t(f.hintKey ?? 'shell.sendFailed');
+        keepSendOpen = true;
+      } else {
+        sendError.textContent = '';
+      }
     } finally {
+      sendInFlight = false;
+      sendStartedAccount = null;
       sendConfirm.textContent = i18n.t('shell.sendNim');
       messageInput.value = '';
+      if (deferredAccountChange) {
+        deferredAccountChange = false;
+        const switched = sawOtherAccountWhileSending
+          || normAddress(wallet.account?.address) !== sendStartedAddress;
+        sawOtherAccountWhileSending = false;
+        if (switched) {
+          if (!keepSendOpen) closeSend();
+          else if (!viewSend.classList.contains('nq-cc-sent')) sendStaleAccount = true;
+        }
+      }
       validateSend();
     }
   });
@@ -2987,11 +3042,16 @@ export function mountMiniWallet(
   function dropReceive(): void {
     root.classList.remove('nq-cc-show-receive');
     root.classList.remove('nq-cc-show-qr');
+    root.classList.remove('nq-cc-show-request');
     receiveAsset = null;
     receiveAddress = null;
     qrFor = '';
     addressBtn.textContent = '';
+    receiveHero.textContent = '';
     qrSlot.textContent = '';
+    qrBig.textContent = '';
+    qrLine.textContent = '';
+    requestLinkOut.textContent = '';
   }
 
   /** Show the receive view. With an asset, it shows THAT asset's address, chain
@@ -3101,7 +3161,7 @@ export function mountMiniWallet(
     // A read that was in flight when the account changed must not paint: it
     // would put the previous account's figure beside the new name. Checked
     // after every await below.
-    const stale = (): boolean => wallet?.account?.address !== account.address;
+    const stale = (): boolean => normAddress(wallet?.account?.address) !== normAddress(account.address);
     if (assetList) {
       // The stack owns the rows; the account row shows their fiat total. It is
       // painted AFTER the refresh rather than per row, so the headline figure
@@ -3261,38 +3321,95 @@ export function mountMiniWallet(
   // it would show one account's money under another account's name, which is
   // worse than showing nothing, and the list's keep-the-last-value rule (right
   // for a flaky RPC) would otherwise do exactly that.
-  let shownAddress: string | null = wallet?.account?.address ?? null;
-  const unsubWallet = wallet
-    ? wallet.onAccountChange(() => {
-      const next = wallet.account?.address ?? null;
-      if (next !== shownAddress) {
-        shownAddress = next;
-        balanceLuna = null;
-        stakedLuna = null;
-        balanceStaked.hidden = true;
-        // The previous account's figures beside the new name are the same lie
-        // as its history: gone until this account's own read lands.
-        balanceStack.hidden = true;
-        balanceFetchedAt = 0;
-        assetList?.clear();
-        // Another address's payments under this one's name would be the same
-        // lie as its balance.
-        history?.clear();
-        if (!menu.hidden) void history?.refresh();
-        // A receive screen left open now shows the previous account's address.
-        // Closed AND emptied: leaving the old address in the DOM behind a
-        // hidden class is a stale address waiting for the next thing that
-        // reveals the view without repainting it.
-        root.classList.remove('nq-cc-show-receive');
-        receiveAsset = null;
-        receiveAddress = null;
-        qrFor = '';
-        addressBtn.textContent = '';
-        qrSlot.textContent = '';
+  const normAddress = (address: string | null | undefined): string | null =>
+    address ? compactAddress(address) || null : null;
+  let shownAddress: string | null = normAddress(wallet?.account?.address);
+  let lastNonNullAddress: string | null = shownAddress;
+  const NULL_CLOSE_DELAY_MS = 20;
+  let nullCloseTimer: number | undefined;
+
+  function clearNullCloseTimer(): void {
+    if (nullCloseTimer !== undefined) {
+      window.clearTimeout(nullCloseTimer);
+      nullCloseTimer = undefined;
+    }
+  }
+
+  function resetAccountState(next: string | null, keepSendOpen: boolean): void {
+    shownAddress = next;
+    if (next) lastNonNullAddress = next;
+    balanceLuna = null;
+    stakedLuna = null;
+    balanceStaked.hidden = true;
+    // The previous account's figures beside the new name are the same lie
+    // as its history: gone until this account's own read lands.
+    balanceStack.hidden = true;
+    balanceFetchedAt = 0;
+    assetList?.clear();
+    // Another address's payments under this one's name would be the same
+    // lie as its balance.
+    history?.clear();
+    if (!menu.hidden) void history?.refresh();
+    // A receive, QR, request, or send sheet left open now belongs to the
+    // previous account. Closed AND emptied: leaving the old address in the
+    // DOM behind a hidden class is a stale address waiting for the next
+    // thing that reveals the view without repainting it.
+    dropReceive();
+    if (!keepSendOpen) closeSend();
+  }
+
+  function applyAccountChange(opts: { forceReset?: boolean; keepSendOpen?: boolean; fromNullTimer?: boolean } = {}): void {
+    if (!wallet) return;
+    const next = normAddress(wallet.account?.address);
+    const keepSendOpen = opts.keepSendOpen
+      ?? (sendInFlight || (sentCloseTimer !== undefined && root.classList.contains('nq-cc-show-send')));
+
+    if (next === null && shownAddress !== null && !opts.fromNullTimer && !opts.forceReset) {
+      // Wait for the next account event, or one short fixed delay, before null
+      // closes anything: a transient null followed by the same address keeps
+      // an open QR intact, while a real disconnect closes it after the delay.
+      if (nullCloseTimer === undefined) {
+        nullCloseTimer = window.setTimeout(() => {
+          nullCloseTimer = undefined;
+          applyAccountChange({ fromNullTimer: true });
+        }, NULL_CLOSE_DELAY_MS);
       }
       renderFace();
-      if (wallet.account) { renderWalletBlock(); void refreshBalance(true); }
-      else { balanceStack.hidden = true; balanceStaked.hidden = true; }
+      balanceStack.hidden = true;
+      balanceStaked.hidden = true;
+      return;
+    }
+
+    clearNullCloseTimer();
+
+    if (opts.forceReset) {
+      resetAccountState(next, keepSendOpen);
+    } else if (next !== shownAddress) {
+      // Null followed by the same address (with no other account in between)
+      // closes nothing; a real switch or disconnect still closes and clears.
+      const sameAfterNull = shownAddress === null && next !== null
+        && (lastNonNullAddress === null || next === lastNonNullAddress);
+      if (sameAfterNull) {
+        shownAddress = next;
+        lastNonNullAddress = next;
+        if (!menu.hidden) void history?.refresh();
+      } else {
+        resetAccountState(next, keepSendOpen);
+      }
+    }
+    renderFace();
+    if (wallet.account) { renderWalletBlock(); void refreshBalance(true); }
+    else { balanceStack.hidden = true; balanceStaked.hidden = true; }
+  }
+
+  const unsubWallet = wallet
+    ? wallet.onAccountChange(() => {
+      if (sendInFlight) {
+        const next = normAddress(wallet.account?.address);
+        if (next !== null && next !== sendStartedAddress) sawOtherAccountWhileSending = true;
+        deferredAccountChange = true;
+      }
+      applyAccountChange();
     })
     : () => { /* language-only: no wallet to subscribe to */ };
   const unsubLang = i18n.onChange(() => {
@@ -3308,6 +3425,10 @@ export function mountMiniWallet(
     renderStaked();
     // The identity fallback label ("Account") is translated text.
     if (identity && wallet?.account) renderWalletBlock();
+    if (sendInFlight) {
+      sendConfirm.textContent = i18n.t('shell.sending');
+      if (sendError.textContent) sendError.textContent = i18n.t('shell.sending');
+    }
     evmSection?.applyLang();
   });
 
@@ -3317,6 +3438,9 @@ export function mountMiniWallet(
     open: () => setOpen(true),
     close: () => setOpen(false),
     destroy() {
+      window.clearTimeout(sentCloseTimer);
+      sentCloseTimer = undefined;
+      clearNullCloseTimer();
       unsubWallet();
       unsubLang();
       inkWatch?.disconnect();
