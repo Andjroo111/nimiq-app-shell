@@ -33,10 +33,10 @@ interface FakeWallet extends Wallet {
   disconnects: number;
 }
 
-function fakeWallet(account: Account | null): FakeWallet {
+function fakeWallet(account: Account | null, mode: Wallet['mode']): FakeWallet {
   const listeners: Array<(a: Account | null) => void> = [];
   const w = {
-    mode: 'hub',
+    mode,
     account,
     disconnects: 0,
     connect: async () => null,
@@ -56,11 +56,11 @@ function fakeWallet(account: Account | null): FakeWallet {
   return w as unknown as FakeWallet;
 }
 
-function mount(account: Account | null, opts: Partial<CornerControlOptions> = {}) {
+function mount(account: Account | null, opts: Partial<CornerControlOptions> = {}, mode: Wallet['mode'] = 'hub') {
   const i18n = createI18n({ locales: mergeLocales(shellLocales), fallback: 'en', initial: 'en' });
   const host = document.createElement('div');
   document.body.appendChild(host);
-  const wallet = fakeWallet(account);
+  const wallet = fakeWallet(account, mode);
   const handle = mountMiniWallet(host, { wallet, i18n, reportBug: false, ...opts });
   return { host, handle, wallet, i18n };
 }
@@ -69,11 +69,11 @@ const account = { address: NQ, label: 'Main' };
 const rowsOf = (host: HTMLElement) => [...host.querySelectorAll('.nq-cc-app-row')] as HTMLElement[];
 
 describe('menuRows', () => {
-  test('stand above Switch account, in order; a tap calls onSelect, then closes the menu', () => {
+  test('stand above Switch account, in order; a tap closes the menu, focuses the wallet button, then calls onSelect', () => {
     const seen: string[] = [];
     const { host, handle } = mount(account, {
       menuRows: [
-        { label: 'Play <b>free</b>', icon: '<svg class="mine"></svg>', onSelect: () => seen.push(`free ${menu.hidden}`) },
+        { label: 'Play <b>free</b>', icon: '<svg class="mine"></svg>', onSelect: () => seen.push(`free ${menu.hidden} ${document.activeElement!.className}`) },
         { label: 'Rules', onSelect: () => seen.push('rules') },
       ],
     });
@@ -87,17 +87,33 @@ describe('menuRows', () => {
     expect(free!.nextElementSibling).toBe(rules!);
     expect(rules!.nextElementSibling!.textContent).toBe('Switch account');
     free!.click();
-    expect(seen).toEqual(['free false']);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatch(/^free true .*nq-cc-face/);
     expect(menu.hidden).toBe(true);
   });
 
-  test('only show while connected, in Nimiq Pay too, and their divider with them', () => {
+  test('are gated on the connection, not on the Hub, and their divider with them', () => {
     const { host } = mount(null, { switchAccount: false, menuRows: [{ label: 'Play free', onSelect() {} }] });
     const [row] = rowsOf(host);
     for (const el of [row!, row!.previousElementSibling!]) {
       expect(el.classList.contains('nq-cc-when-connected')).toBe(true);
       expect(el.classList.contains('nq-cc-when-hub')).toBe(false);
     }
+  });
+
+  test('are there in Nimiq Pay, where Switch account is not', () => {
+    const { host, handle } = mount(account, { menuRows: [{ label: 'Play free', onSelect() {} }] }, 'miniapp');
+    handle.open();
+    const root = handle.el;
+    expect(root.dataset.mode).toBe('miniapp');
+    expect(root.hasAttribute('data-connected')).toBe(true);
+    const [row] = rowsOf(host);
+    const shown = (el: Element) => !el.classList.contains('nq-cc-when-hub') && !el.classList.contains('nq-cc-when-out');
+    expect(shown(row!)).toBe(true);
+    expect(shown(row!.previousElementSibling!)).toBe(true);
+    expect(row!.previousElementSibling!.className).toContain('nq-cc-divider');
+    expect(row!.nextElementSibling!.textContent).toBe('Switch account');
+    expect(shown(row!.nextElementSibling!)).toBe(false);
   });
 
   test('a row that throws still closes the menu', () => {

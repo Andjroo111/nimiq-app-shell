@@ -445,19 +445,22 @@ export interface CornerControlOptions {
    *  then closes the menu. */
   identity?: true | { rows?: Array<{ label: string; onSelect: () => void }> };
   /** The app's own rows in an ordinary wallet's menu, above Switch account.
-   *  Only shown while connected, in Nimiq Pay too. `label` is the app's own
-   *  translated text. `icon` is SVG markup the APP wrote (it is inserted as
-   *  HTML, so never pass anything a user or server supplied), drawn at 24px
-   *  in the menu's icon column; without one the label still lines up with the
-   *  rows around it. A tap calls `onSelect` in the same gesture, so it may open a
-   *  window, and then closes the menu. Ignored in identity mode, which has
-   *  its own `rows`. */
+   *  Only shown while connected, in Nimiq Pay too. A tap closes the menu, puts
+   *  focus on the wallet button and calls `onSelect` in the same gesture, so it
+   *  may open a window, and a dialog it opens gives focus back to that button.
+   *  Ignored in identity mode, which has its own `rows`. */
   menuRows?: ReadonlyArray<MenuRow>;
 }
 
 /** One app row of `menuRows`. */
 export interface MenuRow {
+  /** The app's own text, set as text. It keeps the language it had at mount. */
   label: string;
+  /** SVG markup the APP wrote, drawn at 24px in the menu's icon column. It is
+   *  inserted as HTML: NEVER pass anything a user or a server supplied. Give it
+   *  a `viewBox`, colour it with `currentColor`, and use no `style` attribute or
+   *  tag (a strict content security policy refuses them). Without an icon the
+   *  label still lines up with the rows around it. */
   icon?: string;
   onSelect: () => void;
 }
@@ -2169,11 +2172,9 @@ export function mountMiniWallet(
     if (item.icon) glyph.insertAdjacentHTML('beforeend', item.icon);
     el('span', 'nq-cc-strong', row).textContent = item.label;
     row.addEventListener('click', () => {
-      try {
-        item.onSelect();
-      } finally {
-        setOpen(false);
-      }
+      setOpen(false);
+      face.focus();
+      item.onSelect();
     });
   }
 
