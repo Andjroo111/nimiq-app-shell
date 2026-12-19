@@ -145,9 +145,11 @@ export default {
   "shell.message": "Tin nhắn",
   "shell.blockExplorer": "Trình khám phá khối",
   "shell.stakingContract": "Hợp đồng staking",
-  // other chains (the mini wallet's EVM section)
-  'shell.evmOtherChains': 'Chuỗi khác',
-  'shell.evmSub': 'USDC và USDT trên {network}',
+  // other wallets (the mini wallet's non-Nimiq wallet rows and views)
+  'shell.addWallet': 'Thêm ví',
+  'shell.otherWallets': 'Ví khác',
+  'shell.walletOpenInApp': 'Mở trang này trong ứng dụng {name}',
+  'shell.walletInstall': 'Cài {name} rồi tải lại trang',
   'shell.evmConnect': 'Kết nối',
   'shell.evmSoon': 'Sắp có',
   'shell.evmInstall': 'Cài MetaMask rồi tải lại trang',

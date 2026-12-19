@@ -148,9 +148,11 @@ export default {
   "shell.message": "留言",
   "shell.blockExplorer": "区块浏览器",
   "shell.stakingContract": "质押合约",
-  // other chains (the mini wallet's EVM section)
-  'shell.evmOtherChains': '其他链',
-  'shell.evmSub': '{network} 上的 USDC 和 USDT',
+  // other wallets (the mini wallet's non-Nimiq wallet rows and views)
+  'shell.addWallet': '添加钱包',
+  'shell.otherWallets': '其他钱包',
+  'shell.walletOpenInApp': '在 {name} 应用中打开此页面',
+  'shell.walletInstall': '请安装 {name}，然后刷新',
   'shell.evmConnect': '连接',
   'shell.evmSoon': '即将推出',
   'shell.evmInstall': '请安装 MetaMask，然后刷新',

@@ -1224,7 +1224,7 @@ A value may be any CSS colour, including a `var()` pointing at your own design
 token: `accent: 'var(--brand-teal)'` works, and follows your dark-mode switch
 for free.
 
-### Other chains: MetaMask and browser wallets
+### Other wallets: EVM browser wallets and `wallets`
 
 ```ts
 mountMiniWallet(el, { wallet, i18n, evm: true });
@@ -1233,29 +1233,63 @@ mountMiniWallet(el, { wallet, i18n, evm: true });
 import { createEvmWallet } from 'nimiq-app-shell/evm';
 const evm = createEvmWallet();            // Polygon; { network: 'test' } is Amoy
 mountMiniWallet(el, { wallet, i18n, evm });
+
+// and with additional wallets (such as Bitcoin wallets):
+mountMiniWallet(el, { wallet, i18n, evm, wallets: [xverse, unisat] });
 ```
 
-The `evm` option adds an **Other chains** section to the menu, whether the Nimiq
-wallet is connected or not. Without the option nothing renders.
+Both `evm` and `wallets` sit behind one **Add a wallet** row on the main menu
+(labelled **Other wallets** while no wallet of any kind, Nimiq included, is
+connected), with up to four logos of the wallets left to connect. Connected
+wallets move out to the main menu with their logo, name, short address, coin
+marks and a chevron. Without either option (or when there are no connected
+wallets and none left to connect) nothing renders and no stray divider is added.
 
-| state | what the section shows |
+| state | what the menu shows |
 |---|---|
-| no wallet, desktop | a MetaMask row that says "Install MetaMask, then reload" when tapped |
-| no wallet, phone | a MetaMask row that reopens the page in the MetaMask app browser |
-| signed out | one Connect row per wallet announced over EIP-6963, MetaMask first, with the wallet's own name and icon; a bare `window.ethereum` gets the neutral glyph |
-| connected | the short 0x address, USDC and USDT on Polygon with balances, Disconnect; a token row opens the receive view with its Polygon warning |
-| planned | WalletConnect and Ledger as greyed Soon rows |
+| signed out of all | one **Other wallets** row with up to 4 logos of wallets left to connect |
+| any wallet connected | one row per connected wallet, plus **Add a wallet** if any remain |
+| Add a wallet view | one row per way to connect with coin marks and a Connect pill; one connect at a time across all wallets; planned EVM rows stay plain text marked Soon at the end |
+| not ready, desktop | shows "Install {name}, then reload" (MetaMask uses its own message) |
+| not ready, phone | opens `appLink` (https only; anything else is refused) or MetaMask's app link; without an https link shows "Open this page in the {name} app" |
+| one wallet's view | wallet name, centred short address, assets through `mountAssetList` (tapping opens receive with the network warning), or coin marks with names and no numbers if `assets()` is omitted, and a centred Disconnect |
 
-It is a **connector list**, not a MetaMask special case: `evm.connectors`
-carries every way to connect, and WalletConnect or Ledger become one more entry.
-No viem or ethers: calls are raw EIP-1193 `request`s, and `balanceOf` is a
-hand-encoded `eth_call` decoded as a `bigint`. Balances are read through the
-connected wallet and checked against the chain id before and after, or through
-`rpcUrl` when passed. Sending from the EVM account is not in the shell; the app
-builds its own transactions on `evm.provider()`. A closed wallet prompt (4001)
-reads "Cancelled" and is never an error. Inside Nimiq Pay the section is not
-built. Token addresses (native USDC, USDT) match nimiq.markets'
-`app/src/shared/evm-chains.ts`.
+Each entry in `wallets` implements `MenuWallet` (exported from the package root
+along with `MenuWalletCoin`):
+
+```ts
+import type { MenuWallet, MenuWalletCoin } from 'nimiq-app-shell';
+
+const xverse: MenuWallet = {
+  id: 'xverse',               // unique in the list
+  name: 'Xverse',
+  icon: '/logos/xverse.png',
+  coins: ['btc'],
+  ready: true,
+  account: null,              // { address: 'bc1q...' } when connected
+  appLink: 'https://...',     // optional https link to open this page in the wallet app
+  connect: async () => {},    // called synchronously inside the tap; reject with code 4001 on cancel
+  disconnect: () => {},       // local forget only
+  onChange: (cb) => () => {},
+  assets: () => [],           // optional; omit to show coin marks and names with no numbers
+};
+```
+
+`wallets` works with or without `evm`, is drawn after `evm` wallets, and is
+ignored in identity mode and inside Nimiq Pay. Wallet names are rendered as
+plain text and icons only through `img.src` (a broken image falls back to the
+neutral glyph). Balances are read only when the wallet's view or the menu opens,
+never at mount.
+
+For `evm`, it is a **connector list**, not a MetaMask special case:
+`evm.connectors` carries every way to connect, and WalletConnect or Ledger
+become one more entry. No viem or ethers: calls are raw EIP-1193 `request`s,
+and `balanceOf` is a hand-encoded `eth_call` decoded as a `bigint`. Balances are
+read through the connected wallet and checked against the chain id before and
+after, or through `rpcUrl` when passed. Sending from the EVM account is not in
+the shell; the app builds its own transactions on `evm.provider()`. A closed
+wallet prompt (4001) reads "Cancelled" and is never an error. Token addresses
+(native USDC, USDT) match nimiq.markets' `app/src/shared/evm-chains.ts`.
 
 ### Identity-only accounts
 

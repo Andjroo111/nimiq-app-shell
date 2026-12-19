@@ -145,9 +145,11 @@ export default {
   "shell.message": "Pesan",
   "shell.blockExplorer": "Penjelajah blok",
   "shell.stakingContract": "Kontrak staking",
-  // other chains (the mini wallet's EVM section)
-  'shell.evmOtherChains': 'Jaringan lain',
-  'shell.evmSub': 'USDC dan USDT di {network}',
+  // other wallets (the mini wallet's non-Nimiq wallet rows and views)
+  'shell.addWallet': 'Tambah dompet',
+  'shell.otherWallets': 'Dompet lain',
+  'shell.walletOpenInApp': 'Buka halaman ini di aplikasi {name}',
+  'shell.walletInstall': 'Pasang {name}, lalu muat ulang',
   'shell.evmConnect': 'Hubungkan',
   'shell.evmSoon': 'Segera',
   'shell.evmInstall': 'Pasang MetaMask, lalu muat ulang',

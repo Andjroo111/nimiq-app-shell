@@ -145,9 +145,11 @@ export default {
   "shell.message": "메시지",
   "shell.blockExplorer": "블록 탐색기",
   "shell.stakingContract": "스테이킹 컨트랙트",
-  // other chains (the mini wallet's EVM section)
-  'shell.evmOtherChains': '다른 체인',
-  'shell.evmSub': '{network}의 USDC 및 USDT',
+  // other wallets (the mini wallet's non-Nimiq wallet rows and views)
+  'shell.addWallet': '지갑 추가',
+  'shell.otherWallets': '다른 지갑',
+  'shell.walletOpenInApp': '{name} 앱에서 이 페이지를 여세요',
+  'shell.walletInstall': '{name} 설치 후 새로고침하세요',
   'shell.evmConnect': '연결',
   'shell.evmSoon': '출시 예정',
   'shell.evmInstall': 'MetaMask 설치 후 새로고침하세요',

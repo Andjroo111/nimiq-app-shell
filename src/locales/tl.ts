@@ -148,9 +148,11 @@ export default {
   "shell.message": "Mensahe",
   "shell.blockExplorer": "Explorer ng block",
   "shell.stakingContract": "Kontrata ng staking",
-  // other chains (the mini wallet's EVM section)
-  'shell.evmOtherChains': 'Iba pang chain',
-  'shell.evmSub': 'USDC at USDT sa {network}',
+  // other wallets (the mini wallet's non-Nimiq wallet rows and views)
+  'shell.addWallet': 'Magdagdag ng wallet',
+  'shell.otherWallets': 'Ibang wallet',
+  'shell.walletOpenInApp': 'Buksan ang pahinang ito sa {name} app',
+  'shell.walletInstall': 'I-install ang {name}, saka i-reload',
   'shell.evmConnect': 'Ikonekta',
   'shell.evmSoon': 'Malapit na',
   'shell.evmInstall': 'I-install ang MetaMask, saka i-reload',

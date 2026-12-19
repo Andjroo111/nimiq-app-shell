@@ -145,9 +145,11 @@ export default {
   "shell.message": "Saƙo",
   "shell.blockExplorer": "Mai binciken bulo",
   "shell.stakingContract": "Kwangilar staking",
-  // other chains (the mini wallet's EVM section)
-  'shell.evmOtherChains': 'Sauran sarƙoƙi',
-  'shell.evmSub': 'USDC da USDT a kan {network}',
+  // other wallets (the mini wallet's non-Nimiq wallet rows and views)
+  'shell.addWallet': 'Ƙara walat',
+  'shell.otherWallets': 'Sauran walat',
+  'shell.walletOpenInApp': 'Buɗe wannan shafin a manhajar {name}',
+  'shell.walletInstall': 'Saka {name}, sannan sake lodawa',
   'shell.evmConnect': 'Haɗa',
   'shell.evmSoon': 'Nan gaba',
   'shell.evmInstall': 'Saka MetaMask, sannan sake lodawa',
