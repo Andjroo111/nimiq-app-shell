@@ -7,6 +7,7 @@ docs/NEXT-SESSION.md.
 
 | Change | What it does for an app |
 |---|---|
+| App rows in the wallet menu (`menuRows`) | An app can put its own rows above Switch account, with a label, an optional icon and `onSelect`. They show only while connected, in Nimiq Pay too. Without the option nothing changes. |
 | Dead mainnet fallback node dropped | `rpc.mainnet.nimiq.network` no longer exists, so a failed read now reports the real error from `rpc.nimiqwatch.com` sooner. There is no second mainnet node until a working one is chosen. |
 
 ## v0.41.0

@@ -444,6 +444,25 @@ export interface CornerControlOptions {
    *  `rows` are plain menu rows under the label; a tap calls `onSelect` and
    *  then closes the menu. */
   identity?: true | { rows?: Array<{ label: string; onSelect: () => void }> };
+  /** The app's own rows in an ordinary wallet's menu, above Switch account.
+   *  Only shown while connected, in Nimiq Pay too. A tap closes the menu, puts
+   *  focus on the wallet button and calls `onSelect` in the same gesture, so it
+   *  may open a window, and a dialog it opens gives focus back to that button.
+   *  Ignored in identity mode, which has its own `rows`. */
+  menuRows?: ReadonlyArray<MenuRow>;
+}
+
+/** One app row of `menuRows`. */
+export interface MenuRow {
+  /** The app's own text, set as text. It keeps the language it had at mount. */
+  label: string;
+  /** SVG markup the APP wrote, drawn at 24px in the menu's icon column. It is
+   *  inserted as HTML: NEVER pass anything a user or a server supplied. Give it
+   *  a `viewBox`, colour it with `currentColor`, and use no `style` attribute or
+   *  tag (a strict content security policy refuses them). Without an icon the
+   *  label still lines up with the rows around it. */
+  icon?: string;
+  onSelect: () => void;
 }
 
 export interface CornerControlHandle {
@@ -2130,14 +2149,34 @@ export function mountMiniWallet(
     ? resolveRateApp(options.rateApp, typeof window !== 'undefined' && window.location ? window.location.hostname : null)
     : null;
 
-  if (showSwitch || reportBug || rateApp) {
+  const menuRows = wallet && !identity ? options.menuRows ?? [] : [];
+
+  if (showSwitch || reportBug || rateApp || menuRows.length) {
     // ONE divider for the pair, and it has to be gated as loosely as the group's
     // most VISIBLE member. Report a bug carries no nq-cc-when-* gate (a bug on a
     // signed-out page is still a bug), so with it present the divider is
     // ungated. With only the switch row here it takes that row's gate, or a
     // signed-out menu would show a rule with nothing under it.
-    const gate = reportBug || rateApp ? '' : ' nq-cc-when-connected nq-cc-when-hub';
+    // An app row is also there in Nimiq Pay, so it takes the gate off the Hub.
+    const gate = reportBug || rateApp ? ''
+      : menuRows.length ? ' nq-cc-when-connected'
+        : ' nq-cc-when-connected nq-cc-when-hub';
     el('div', `nq-cc-divider${gate}`, viewMain);
+  }
+
+  for (const item of menuRows) {
+    const row = el('button', 'nq-cc-row nq-cc-app-row nq-cc-when-connected', viewMain);
+    row.type = 'button';
+    const glyph = el('span', 'nq-cc-cashlink-slot', row);
+    glyph.setAttribute('aria-hidden', 'true');
+    if (item.icon) glyph.insertAdjacentHTML('beforeend', item.icon);
+    el('span', 'nq-cc-strong', row).textContent = item.label;
+    row.addEventListener('click', () => {
+      setOpen(false);
+      // Nimiq Pay shows the flag button in place of the wallet face.
+      (root.dataset.mode === 'miniapp' ? faceFlag : face).focus();
+      item.onSelect();
+    });
   }
 
   // Connecting again IS the switcher: chooseAddress reopens the Hub's own

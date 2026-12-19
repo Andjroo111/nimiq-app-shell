@@ -249,6 +249,7 @@ export {
   type CornerControlOptions,
   type CornerControlOptions as MiniWalletOptions,
   type CornerControlHandle,
+  type MenuRow,
   type CornerControlHandle as MiniWalletHandle,
   type ShellContact,
   addressGrid,

@@ -531,6 +531,14 @@ switcher: `chooseAddress` reopens the Hub's own account picker, which is the
 right screen for this and one we do not have to build. It needs no wiring and
 appears on any mini wallet with a wallet, hub mode only.
 
+Pass **`menuRows: [{ label, icon, onSelect }]`** to put your own rows above Switch
+account, for a connected wallet only. A tap closes the menu, focuses the wallet button
+and runs `onSelect` in the same gesture. Labels stay in the language they had at mount.
+
+`icon` is SVG markup you wrote yourself. It is inserted as HTML, so **never pass anything
+a user or a server supplied**. Give it a `viewBox`, colour it with `currentColor`, and use
+no `style` attribute or tag.
+
 Pass **`switchAccount: false`** when `connect()` means something other than
 "choose an account". Hashmark is the case: its wallet is an adapter over a
 betting key, so connect() means "set up betting", changes the funding address
