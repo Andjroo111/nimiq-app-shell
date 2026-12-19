@@ -110,9 +110,10 @@ export interface Wallet {
    *  otherwise. The wallet applies the Nimiq signed-message prefix, so pass the
    *  verifier's canonical message string unmodified. */
   signMessage(message: string): Promise<SignMessageResult>;
-  /** Optional: load whatever `signMessage` would otherwise load on first use
-   *  (the Hub client), so a later `signMessage` called inside a tap opens its
-   *  popup synchronously. Safari blocks a popup opened after an await. */
+  /** Optional: load whatever the wallet would otherwise load on first use (the
+   *  Hub client). Await it before you offer a button that calls `connect`,
+   *  `pay`, `signMessage` or `createCashlink`, and call that first thing in the
+   *  tap: Safari blocks a popup opened after an await. */
   prepareSigning?(): Promise<void>;
   /** Optional: open the wallet's own "Create a Cashlink" flow. Hub mode only
    *  (HubApi.createCashlink); absent in Nimiq Pay. Rejects when the user closes

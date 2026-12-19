@@ -3,6 +3,13 @@
 Started at v0.35.0. Earlier releases are in the git log (`release:` commits) and in
 docs/NEXT-SESSION.md.
 
+## v0.42.1
+
+| Change | What it does for an app |
+|---|---|
+| `connect` and `pay` open the Hub's window in the tap itself | Safari on an iPhone can block a window that opens even one promise step after the tap. Once the Hub code is loaded, both now open it at once, as `signMessage` and `createCashlink` already did. `signAndSend` does too when you pass `validityStartHeight`; without it the block height is read first. |
+| The shell loads the Hub code before the tap | When the wallet menu opens and when the pill shows Connect. An app with its own button must `await wallet.prepareSigning()` before it offers the button, and must not await anything between the tap and the wallet call. |
+
 ## v0.42.0
 
 | Change | What it does for an app |

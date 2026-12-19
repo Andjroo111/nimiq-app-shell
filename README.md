@@ -110,13 +110,15 @@ path is interop-verified against `@nimiq-captcha/core`'s signed-message verifier
 (the Nimiq `"\x16Nimiq Signed Message:\n"` prefix convention); pass the
 verifier's canonical challenge string **unmodified**.
 
-**Signing inside a tap (v0.35.0).** Safari blocks a popup a page opens after an
-`await`, and the Hub signs in a popup. Call `wallet.prepareSigning()` ahead of
-time (it loads the Hub client, a dynamic import); after that,
-`wallet.signMessage()` opens the Hub popup in the same tick it is called, so a
-call made synchronously in a click handler keeps the gesture. Fetch whatever
-you sign (a server challenge) before the tap, not inside it. Optional on
-`Wallet`; the mini-app backend has nothing to load.
+**The wallet opens inside the tap (v0.42.1).** The Hub opens a window, and Safari
+on an iPhone can block one that opens even a single promise step after the tap.
+Call `await wallet.prepareSigning()` before you offer the button (it loads the Hub
+client, a dynamic import). After that `connect()`, `pay()`, `signMessage()` and
+`createCashlink()` open the window in the same tick they are called, so call them
+first thing in the click handler: no `await`, lock request or fetch before them.
+Fetch whatever you sign (a server challenge) ahead of the tap. `signAndSend()`
+does the same when you pass `validityStartHeight`; without it the block height is
+read first. Optional on `Wallet`; the mini-app backend has nothing to load.
 
 The mini-app SDK returns the serialized transaction (not a hash), so in miniapp
 mode `txHash` carries that serialized form and `serializedTx` is set too, callers

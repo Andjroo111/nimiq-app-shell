@@ -126,6 +126,15 @@ export class HubBackend implements WalletBackend {
     return this.client;
   }
 
+  /** Run `call` with the Hub client, in the caller's own tick once it is loaded.
+   *  Nothing may wait before the Hub's popup, not even one promise step: Safari
+   *  on an iPhone blocks a window that opens after the tap (tried on a phone,
+   *  2026-12-19). Before the client is loaded it loads first, so load it ahead
+   *  of the tap with prepareSigning. */
+  private withClient<T>(call: (client: HubClient) => Promise<T>): Promise<T> {
+    return this.client ? call(this.client) : this.resolveClient().then(call);
+  }
+
   setAccountChange(cb: (account: Account | null) => void): void {
     this.onChange = cb;
   }
@@ -140,40 +149,45 @@ export class HubBackend implements WalletBackend {
     this.current = { address: account.address, label: account.label ?? '' };
   }
 
-  async connect(): Promise<Account | null> {
-    const client = await this.resolveClient();
-    // Desktop popup resolves directly; the mobile redirect path resolves null
-    // and the consumer wires hub.on(CHOOSE_ADDRESS) for the return trip.
-    const result = await client.chooseAddress({ appName: this.appName });
-    if (!result) {
-      return null;
-    }
-    this.current = { address: result.address, label: result.label ?? '' };
-    this.onChange?.(this.current);
-    return this.current;
+  connect(): Promise<Account | null> {
+    return this.withClient(async (client) => {
+      // Desktop popup resolves directly; the mobile redirect path resolves null
+      // and the consumer wires hub.on(CHOOSE_ADDRESS) for the return trip.
+      const result = await client.chooseAddress({ appName: this.appName });
+      if (!result) {
+        return null;
+      }
+      this.current = { address: result.address, label: result.label ?? '' };
+      this.onChange?.(this.current);
+      return this.current;
+    });
   }
 
-  async signAndSend(args: SendArgs): Promise<SendResult> {
-    const client = await this.resolveClient();
-    if (!this.current) {
-      throw new Error('Hub: connect a wallet before sending');
-    }
-    let height = args.validityStartHeight ?? 0;
-    if (args.validityStartHeight == null && this.getBlockHeight) {
-      height = await this.getBlockHeight();
-    }
-    const result = await client.signTransaction({
-      appName: this.appName,
-      sender: this.current.address,
-      recipient: args.recipient,
-      recipientType: 0, // AccountType.Basic
-      value: args.valueLuna,
-      fee: args.feeLuna ?? 0,
-      flags: 0, // TransactionFlag.None
-      extraData: dataToBytes(args.data),
-      validityStartHeight: height,
+  /** Opens in the caller's tick only when the caller passes
+   *  `validityStartHeight` (or the wallet has no `getBlockHeight`). Otherwise
+   *  the height is read first, and Safari may block the popup. */
+  signAndSend(args: SendArgs): Promise<SendResult> {
+    return this.withClient(async (client) => {
+      if (!this.current) {
+        throw new Error('Hub: connect a wallet before sending');
+      }
+      let height = args.validityStartHeight ?? 0;
+      if (args.validityStartHeight == null && this.getBlockHeight) {
+        height = await this.getBlockHeight();
+      }
+      const result = await client.signTransaction({
+        appName: this.appName,
+        sender: this.current.address,
+        recipient: args.recipient,
+        recipientType: 0, // AccountType.Basic
+        value: args.valueLuna,
+        fee: args.feeLuna ?? 0,
+        flags: 0, // TransactionFlag.None
+        extraData: dataToBytes(args.data),
+        validityStartHeight: height,
+      });
+      return { txHash: result?.hash ?? '', serializedTx: result?.serializedTx };
     });
-    return { txHash: result?.hash ?? '', serializedTx: result?.serializedTx };
   }
 
   /** The full wallet-UI payment flow: the Hub CHECKOUT popup signs AND
@@ -181,25 +195,26 @@ export class HubBackend implements WalletBackend {
    *  hub src CheckoutTransmission.vue), so callers need no chain access. The
    *  connected account is pinned as the forced sender. Mobile uses the Hub's
    *  redirect flow: this resolves with the result on the return trip. */
-  async pay(args: SendArgs): Promise<SendResult> {
-    const client = await this.resolveClient();
-    if (!this.current) {
-      throw new Error('Hub: connect a wallet before paying');
-    }
-    const result = await client.checkout({
-      appName: this.appName,
-      sender: this.current.address,
-      forceSender: true,
-      recipient: args.recipient,
-      value: args.valueLuna,
-      fee: args.feeLuna ?? 0,
-      extraData: dataToBytes(args.data),
+  pay(args: SendArgs): Promise<SendResult> {
+    return this.withClient(async (client) => {
+      if (!this.current) {
+        throw new Error('Hub: connect a wallet before paying');
+      }
+      const result = await client.checkout({
+        appName: this.appName,
+        sender: this.current.address,
+        forceSender: true,
+        recipient: args.recipient,
+        value: args.valueLuna,
+        fee: args.feeLuna ?? 0,
+        extraData: dataToBytes(args.data),
+      });
+      return { txHash: result?.hash ?? '', serializedTx: result?.serializedTx };
     });
-    return { txHash: result?.hash ?? '', serializedTx: result?.serializedTx };
   }
 
-  /** Load the Hub client now (a dynamic import), so signMessage can open
-   *  its popup without awaiting anything first. */
+  /** Load the Hub client now (a dynamic import), so connect, pay, signMessage
+   *  and createCashlink can open their popup without awaiting anything first. */
   async prepareSigning(): Promise<void> {
     await this.resolveClient();
   }

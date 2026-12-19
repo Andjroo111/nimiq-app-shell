@@ -3022,9 +3022,9 @@ export function mountMiniWallet(
     // Read on open, not at mount: the host's book can change between sends, and
     // a list captured at mount goes stale in a long-lived page.
     void renderContacts();
-    // Load the Hub client now, so a tap on "Create a Cashlink" can open the
-    // popup synchronously. Only when that tap goes to the wallet's own.
-    if (!options.createCashlink && wallet.createCashlink) void wallet.prepareSigning?.().catch(() => {});
+    // Again here, in case it could not be loaded when the menu opened: both
+    // "Send" and "Create a Cashlink" open the Hub's window in their own tap.
+    if (wallet.mode === 'hub') void wallet.prepareSigning?.().catch(() => {});
   }
   function closeSend(): void {
     if (sentCloseTimer !== undefined) { clearTimeout(sentCloseTimer); sentCloseTimer = undefined; }
@@ -3433,6 +3433,9 @@ export function mountMiniWallet(
       window.addEventListener('resize', clampMenu);
       document.addEventListener('click', onDocClick, true);
       document.addEventListener('keydown', onKeydown);
+      // Connect and Send open the Hub's window in their own tap, so its code has
+      // to be here before that tap.
+      if (wallet?.mode === 'hub') void wallet.prepareSigning?.().catch(() => {});
       void refreshBalance();
       // History reads HERE and nowhere else: a closed menu makes no request.
       void history?.refresh();
