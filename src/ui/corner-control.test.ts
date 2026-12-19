@@ -2711,8 +2711,9 @@ describe('unknown-outcome wording, Hub cases, memory warning, empty answers, and
 
     let checkoutCalls = 0;
     let cashlinkCalls = 0;
+    let nextAccount = { address: A, label: 'Account A' };
     const client: HubClient = {
-      chooseAddress: async () => ({ address: A, label: 'Account A' }),
+      chooseAddress: async () => nextAccount,
       signTransaction: async () => ({ serializedTx: 'ser', hash: 'h' }),
       checkout: async () => {
         checkoutCalls += 1;
@@ -2763,6 +2764,16 @@ describe('unknown-outcome wording, Hub cases, memory warning, empty answers, and
       remount: () => {
         handle.destroy();
         handle = mountMiniWallet(host, { wallet, i18n, balance: false });
+      },
+      /** A second live menu on the same wallet. */
+      mountSecond: () => {
+        const el = w.document.createElement('div') as unknown as HTMLElement;
+        const second = mountMiniWallet(el, { wallet, i18n, balance: false });
+        return { el, destroy: () => second.destroy() };
+      },
+      switchTo: async (address: string) => {
+        nextAccount = { address, label: 'Account C' };
+        await wallet.connect();
       },
       getCheckoutCalls: () => checkoutCalls,
       getCashlinkCalls: () => cashlinkCalls,
@@ -3154,6 +3165,60 @@ describe('unknown-outcome wording, Hub cases, memory warning, empty answers, and
           }
         } finally { m.destroy(); }
       }
+    });
+
+    test('an account switch before the remount never leaves the old account on a live Send', async () => {
+      for (const answer of ['Failed to open popup', 'CANCELED']) {
+        const d = deferred();
+        const m = mountHub({ checkout: () => d.promise });
+        try {
+          m.openSendTo(B, '2');
+          m.button().click();
+          await settle();
+          await m.switchTo(C);
+          m.remount();
+          m.openSendTo();
+          d.reject(new Error(answer));
+          await settle();
+          if (answer === 'CANCELED') {
+            expect(m.root().classList.contains('nq-cc-show-send'), answer).toBe(false);
+          } else {
+            expect(m.sendError(), answer).not.toBe('');
+            expect(m.button().disabled, answer).toBe(true);
+            m.button().click();
+            await settle();
+            expect(m.getCheckoutCalls(), answer).toBe(1);
+          }
+          (m.host.querySelector('.nq-cc-view-send .nq-cc-back') as HTMLElement).click();
+          // Opened again, the sheet names the account that will really pay.
+          m.openSendTo(B, '2');
+          expect(m.viewSend().textContent, answer).toContain('Account C');
+          expect(m.viewSend().textContent, answer).not.toContain('Account A');
+        } finally { m.destroy(); }
+      }
+    });
+
+    test('every live menu that started locked unlocks when the wallet answers the first', async () => {
+      const d = deferred();
+      const m = mountHub({ checkout: () => d.promise });
+      const others: { el: HTMLElement; destroy(): void }[] = [];
+      try {
+        m.openSendTo(B, '2');
+        m.button().click();
+        await settle();
+        others.push(m.mountSecond(), m.mountSecond());
+        const confirm = (o: { el: HTMLElement }) => o.el.querySelector('.nq-cc-send-confirm') as HTMLButtonElement;
+        for (const o of others) expect(confirm(o).textContent).toBe('Sending');
+        d.reject('Connection was closed');
+        await settle();
+        for (const o of others) {
+          expect(confirm(o).textContent).not.toBe('Sending');
+          expect((o.el.querySelector('.nq-cc-addr-input') as HTMLTextAreaElement).value).toBe('');
+          // The menu that asked shows the warning; the others stay closed.
+          expect((o.el.querySelector('.nq-cc-menu') as HTMLElement).hidden).toBe(true);
+        }
+        expect(m.pendingLabel().textContent).toBe(UNCONFIRMED);
+      } finally { for (const o of others) o.destroy(); m.destroy(); }
     });
 
     test('an unknown answer opens the new menu when nobody is on the sheet', async () => {

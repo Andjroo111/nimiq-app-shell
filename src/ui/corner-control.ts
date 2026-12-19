@@ -504,14 +504,22 @@ interface PayGuard {
   unconfirmed: Set<string>;
   sending: { account: { address: string; label: string } | null; recipient: string; amount: string } | null;
   cashlinkInFlight: boolean;
-  /** The newest live mount, told the answer when the mount that asked is gone. */
-  heir: { sendSettled(o: SendSettled): void; cashlinkFailed(err: unknown): void } | null;
+  /** The live mounts, newest last. Each one that started locked on an open
+   *  payment is told the answer; when the mount that asked is gone, the newest
+   *  one also shows it. */
+  mounts: Set<PayGuardMount>;
 }
+interface PayGuardMount {
+  locked(): boolean;
+  sendSettled(o: SendSettled, show: boolean): void;
+  cashlinkFailed(err: unknown): void;
+}
+const newestMount = (guard: PayGuard): PayGuardMount | undefined => [...guard.mounts].pop();
 const payGuards = new WeakMap<object, PayGuard>();
 function payGuardOf(wallet: object | null | undefined): PayGuard {
   const known = wallet ? payGuards.get(wallet) : undefined;
   if (known) return known;
-  const fresh: PayGuard = { unconfirmed: new Set(), sending: null, cashlinkInFlight: false, heir: null };
+  const fresh: PayGuard = { unconfirmed: new Set(), sending: null, cashlinkInFlight: false, mounts: new Set() };
   if (wallet) payGuards.set(wallet, fresh);
   return fresh;
 }
@@ -2871,7 +2879,7 @@ export function mountMiniWallet(
       },
       (err) => {
         payGuard.cashlinkInFlight = false;
-        if (destroyed) payGuard.heir?.cashlinkFailed(err);
+        if (destroyed) newestMount(payGuard)?.cashlinkFailed(err);
         else cashlinkFailed(err);
       },
     );
@@ -3356,6 +3364,36 @@ export function mountMiniWallet(
     validateSend();
   }
 
+  const thisMount: PayGuardMount = {
+    locked: () => sendInFlight,
+    sendSettled(o, show) {
+      if (o.kind === 'failed') {
+        sendError.textContent = i18n.t(o.key);
+      } else if (o.kind === 'cancelled') {
+        sendError.textContent = '';
+      } else {
+        const watching = root.classList.contains('nq-cc-show-send');
+        // An unknown answer is always said, as it is for a cashlink. The other
+        // two only where the person is looking at the sheet.
+        if (show && o.kind === 'unconfirmed' && !watching) {
+          setOpen(true);
+          leaveStripViews();
+          root.classList.remove('nq-cc-show-sendto');
+          root.classList.add('nq-cc-show-send');
+        }
+        if (watching || (show && o.kind === 'unconfirmed')) showSendOutcome(o.kind);
+        else { balanceFetchedAt = 0; void refreshBalance(true); }
+        // Paid, or maybe paid: the fields must not be ready to pay again.
+        writeRecipient('');
+        amountInput.value = '';
+        fitAmount();
+        balanceFetchedAt = 0;
+      }
+      endSend(o.kind !== 'cancelled');
+    },
+    cashlinkFailed,
+  };
+
   sendConfirm.addEventListener('click', async () => {
     if (!wallet || sendInFlight || payGuard.sending) return; // language-only: the send view is never reachable
     const compact = compactRecipient();
@@ -3428,7 +3466,10 @@ export function mountMiniWallet(
     } finally {
       payGuard.sending = null;
       endSend(keepSendOpen);
-      if (destroyed) payGuard.heir?.sendSettled(settled);
+      const heir = destroyed ? newestMount(payGuard) : undefined;
+      for (const other of [...payGuard.mounts]) {
+        if (other !== thisMount && (other === heir || other.locked())) other.sendSettled(settled, other === heir);
+      }
     }
   });
 
@@ -3885,40 +3926,15 @@ export function mountMiniWallet(
     sendInFlight = true;
     sendStartedAccount = open.account;
     sendStartedAddress = normAddress(open.account?.address);
+    // The account may have changed before this mount could hear it. Without
+    // this the sheet would name the old account and pay from the new one.
+    deferredAccountChange = normAddress(wallet?.account?.address) !== sendStartedAddress;
     writeRecipient(open.recipient);
     amountInput.value = open.amount;
     sendConfirm.disabled = true;
     sendConfirm.textContent = i18n.t('shell.sending');
   }
-  const heir: NonNullable<PayGuard['heir']> = {
-    sendSettled(o) {
-      if (o.kind === 'failed') {
-        sendError.textContent = i18n.t(o.key);
-      } else if (o.kind === 'cancelled') {
-        sendError.textContent = '';
-      } else {
-        const watching = root.classList.contains('nq-cc-show-send');
-        // An unknown answer is always said, as it is for a cashlink. The other
-        // two only where the person is looking at the sheet.
-        if (o.kind === 'unconfirmed' && !watching) {
-          setOpen(true);
-          leaveStripViews();
-          root.classList.remove('nq-cc-show-sendto');
-          root.classList.add('nq-cc-show-send');
-        }
-        if (watching || o.kind === 'unconfirmed') showSendOutcome(o.kind);
-        else { balanceFetchedAt = 0; void refreshBalance(true); }
-        // Paid, or maybe paid: the fields must not be ready to pay again.
-        writeRecipient('');
-        amountInput.value = '';
-        fitAmount();
-        balanceFetchedAt = 0;
-      }
-      endSend(o.kind !== 'cancelled');
-    },
-    cashlinkFailed,
-  };
-  payGuard.heir = heir;
+  payGuard.mounts.add(thisMount);
 
   return {
     el: root,
@@ -3927,7 +3943,7 @@ export function mountMiniWallet(
     close: () => setOpen(false),
     destroy() {
       destroyed = true;
-      if (payGuard.heir === heir) payGuard.heir = null;
+      payGuard.mounts.delete(thisMount);
       window.clearTimeout(sentCloseTimer);
       sentCloseTimer = undefined;
       if (langCloseTimer !== undefined) { clearTimeout(langCloseTimer); langCloseTimer = undefined; }
