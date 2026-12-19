@@ -444,6 +444,22 @@ export interface CornerControlOptions {
    *  `rows` are plain menu rows under the label; a tap calls `onSelect` and
    *  then closes the menu. */
   identity?: true | { rows?: Array<{ label: string; onSelect: () => void }> };
+  /** The app's own rows in an ordinary wallet's menu, above Switch account.
+   *  Only shown while connected, in Nimiq Pay too. `label` is the app's own
+   *  translated text. `icon` is SVG markup the APP wrote (it is inserted as
+   *  HTML, so never pass anything a user or server supplied), drawn at 24px
+   *  in the menu's icon column; without one the label still lines up with the
+   *  rows around it. A tap calls `onSelect` in the same gesture, so it may open a
+   *  window, and then closes the menu. Ignored in identity mode, which has
+   *  its own `rows`. */
+  menuRows?: ReadonlyArray<MenuRow>;
+}
+
+/** One app row of `menuRows`. */
+export interface MenuRow {
+  label: string;
+  icon?: string;
+  onSelect: () => void;
 }
 
 export interface CornerControlHandle {
@@ -2130,14 +2146,35 @@ export function mountMiniWallet(
     ? resolveRateApp(options.rateApp, typeof window !== 'undefined' && window.location ? window.location.hostname : null)
     : null;
 
-  if (showSwitch || reportBug || rateApp) {
+  const menuRows = wallet && !identity ? options.menuRows ?? [] : [];
+
+  if (showSwitch || reportBug || rateApp || menuRows.length) {
     // ONE divider for the pair, and it has to be gated as loosely as the group's
     // most VISIBLE member. Report a bug carries no nq-cc-when-* gate (a bug on a
     // signed-out page is still a bug), so with it present the divider is
     // ungated. With only the switch row here it takes that row's gate, or a
     // signed-out menu would show a rule with nothing under it.
-    const gate = reportBug || rateApp ? '' : ' nq-cc-when-connected nq-cc-when-hub';
+    // An app row is also there in Nimiq Pay, so it takes the gate off the Hub.
+    const gate = reportBug || rateApp ? ''
+      : menuRows.length ? ' nq-cc-when-connected'
+        : ' nq-cc-when-connected nq-cc-when-hub';
     el('div', `nq-cc-divider${gate}`, viewMain);
+  }
+
+  for (const item of menuRows) {
+    const row = el('button', 'nq-cc-row nq-cc-app-row nq-cc-when-connected', viewMain);
+    row.type = 'button';
+    const glyph = el('span', 'nq-cc-cashlink-slot', row);
+    glyph.setAttribute('aria-hidden', 'true');
+    if (item.icon) glyph.insertAdjacentHTML('beforeend', item.icon);
+    el('span', 'nq-cc-strong', row).textContent = item.label;
+    row.addEventListener('click', () => {
+      try {
+        item.onSelect();
+      } finally {
+        setOpen(false);
+      }
+    });
   }
 
   // Connecting again IS the switcher: chooseAddress reopens the Hub's own
