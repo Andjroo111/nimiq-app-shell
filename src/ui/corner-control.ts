@@ -2447,6 +2447,23 @@ export function mountMiniWallet(
     moreFooter.hidden = !disconnectVisible;
   }
 
+  /** Close Language and More without moving focus. */
+  function leaveStripViews(): void {
+    closeLang(false);
+    closeMore(false);
+  }
+
+  /** With Language as the only thing in the menu, show the languages at once.
+   *  Never in Hub mode: Connect and the wallet block live on the main view. The
+   *  other-chain wallets and the Testnet badge keep the main view too. Also run
+   *  on an account change, which can add or remove the More cell while open. */
+  function syncLanguageOnly(): void {
+    const only = root.dataset.mode === 'miniapp' && !evm && options.network !== 'test'
+      && !darkCell && !reportCell && moreCell.hidden;
+    if (only) openLang(true);
+    else if (langBack.hidden) { closeLang(false); langBack.hidden = false; }
+  }
+
   // ---- transaction history ------------------------------------------------
   // Its recent rows land at the END of the wallet block, under the action bar;
   // its two sub-views hang off the card like receive's. Built here, after the
@@ -2750,6 +2767,7 @@ export function mountMiniWallet(
         if (outcome.state === 'pending') {
           const isRealPending = describeWalletError(err).kind === 'pending';
           setOpen(true);
+          leaveStripViews();
           showSendOutcome(isRealPending ? 'pending' : 'unconfirmed');
           root.classList.remove('nq-cc-show-sendto');
           root.classList.add('nq-cc-show-send');
@@ -2758,6 +2776,7 @@ export function mountMiniWallet(
           cashlinkErrorKey = f.hintKey ?? 'shell.sendFailed';
           cashlinkError.textContent = i18n.t(cashlinkErrorKey);
           setOpen(true);
+          leaveStripViews();
           root.classList.remove('nq-cc-show-send');
           root.classList.add('nq-cc-show-sendto');
         }
@@ -3566,8 +3585,8 @@ export function mountMiniWallet(
     if (open) {
       syncDark();
       syncMore();
-      if (!darkCell && !reportCell && moreCell.hidden) openLang(true);
-      else langBack.hidden = false;
+      langBack.hidden = false;
+      syncLanguageOnly();
       clampMenu();
       window.addEventListener('resize', clampMenu);
       document.addEventListener('click', onDocClick, true);
@@ -3659,9 +3678,7 @@ export function mountMiniWallet(
     // thing that reveals the view without repainting it.
     dropReceive();
     if (!keepSendOpen) closeSend();
-    if (langCloseTimer !== undefined) { window.clearTimeout(langCloseTimer); langCloseTimer = undefined; }
-    root.classList.remove('nq-cc-show-lang');
-    root.classList.remove('nq-cc-show-more');
+    leaveStripViews();
   }
 
   function applyAccountChange(opts: { forceReset?: boolean; keepSendOpen?: boolean; fromNullTimer?: boolean } = {}): void {
@@ -3682,6 +3699,7 @@ export function mountMiniWallet(
       }
       renderFace();
       syncMore();
+      if (!menu.hidden) syncLanguageOnly();
       balanceStack.hidden = true;
       balanceStaked.hidden = true;
       return;
@@ -3706,6 +3724,7 @@ export function mountMiniWallet(
     }
     renderFace();
     syncMore();
+    if (!menu.hidden) syncLanguageOnly();
     if (wallet.account) { renderWalletBlock(); void refreshBalance(true); }
     else { balanceStack.hidden = true; balanceStaked.hidden = true; }
   }

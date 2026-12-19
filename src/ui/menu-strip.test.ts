@@ -202,6 +202,38 @@ describe('menu icon strip', () => {
     expect(langBack.hidden).toBe(true);
   });
 
+  test('a Hub menu never opens on the languages: Connect stays on screen when Language is the only cell', () => {
+    for (const extra of [{}, { identity: true as const }]) {
+      const { host, handle } = mount({ reportBug: false, rateApp: false, ...extra }, 'hub', null);
+      handle.open();
+      expect((host.querySelector('.nq-cc-cell-more') as HTMLElement).hidden).toBe(true);
+      expect(handle.el.classList.contains('nq-cc-show-lang')).toBe(false);
+      expect(host.querySelector('.nq-cc-view-main .nq-cc-connect')).not.toBeNull();
+    }
+  });
+
+  test('on testnet the main view stays, with its Testnet badge', () => {
+    const { handle } = mount({ reportBug: false, rateApp: false, network: 'test' }, 'miniapp');
+    handle.open();
+    expect(handle.el.classList.contains('nq-cc-show-lang')).toBe(false);
+  });
+
+  test('Nimiq Pay: an account arriving while open brings the strip back when More has something', () => {
+    const { host, handle, wallet } = mount({ reportBug: false, rateApp: false, menuRows: [{ label: 'Play', onSelect() {} }] }, 'miniapp', null);
+    handle.open();
+    expect(handle.el.classList.contains('nq-cc-show-lang')).toBe(true);
+    wallet.set({ address: NQ, label: 'Main' });
+    expect(handle.el.classList.contains('nq-cc-show-lang')).toBe(false);
+    expect((host.querySelector('.nq-cc-cell-more') as HTMLElement).hidden).toBe(false);
+  });
+
+  test('Nimiq Pay: switching account keeps the languages open when they are all there is', () => {
+    const { handle, wallet } = mount({ reportBug: false, rateApp: false }, 'miniapp');
+    handle.open();
+    wallet.set({ address: 'NQ20 1111 1111 1111 1111 1111 1111 1111 1111', label: 'Other' });
+    expect(handle.el.classList.contains('nq-cc-show-lang')).toBe(true);
+  });
+
   test('report handler runs and closes the menu', () => {
     let calls = 0;
     const { host, handle } = mount({ reportBug: () => { calls += 1; } });
