@@ -154,9 +154,9 @@ describe('identity mode, connected', () => {
     expect(q(host, '.nq-cc-identicon')!.innerHTML).toBe('');
     expect(q(host, '.nq-cc-face-icon')).toBeNull();
     expect(handle.fiatTicker).toBeNull();
-    // Language and Disconnect are still there.
-    expect(q(host, '.nq-cc-acc')!.textContent).toContain('Language');
-    expect(q(host, '.nq-cc-disconnect')).not.toBeNull();
+    // Language (in the strip) and Disconnect (in More) are still there.
+    expect(q(host, '.nq-cc-cell-lang')!.getAttribute('aria-label')).toContain('Language');
+    expect(q(host, '.nq-cc-view-more .nq-cc-disconnect')).not.toBeNull();
     expect(calls).toEqual([]);
   });
 

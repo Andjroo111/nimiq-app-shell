@@ -83,7 +83,7 @@ describe('menuRows', () => {
     expect(free!.textContent).toBe('Play <b>free</b>');
     expect(free!.querySelector('.nq-cc-cashlink-slot .mine')).not.toBeNull();
     expect(rules!.querySelector('.nq-cc-cashlink-slot')!.childElementCount).toBe(0);
-    expect(free!.previousElementSibling!.className).toContain('nq-cc-divider');
+    expect(free!.previousElementSibling!.className).toContain('nq-cc-view-head');
     expect(free!.nextElementSibling).toBe(rules!);
     expect(rules!.nextElementSibling!.textContent).toBe('Switch account');
     free!.click();
@@ -92,13 +92,26 @@ describe('menuRows', () => {
     expect(menu.hidden).toBe(true);
   });
 
-  test('are gated on the connection, not on the Hub, and their divider with them', () => {
-    const { host } = mount(null, { switchAccount: false, menuRows: [{ label: 'Play free', onSelect() {} }] });
+  test('are gated on the connection, not on the Hub, and their divider with them when something sits above', () => {
+    const { host } = mount(null, { switchAccount: false, openInPay: 'https://wallet.nimiq.com', menuRows: [{ label: 'Play free', onSelect() {} }] });
     const [row] = rowsOf(host);
     for (const el of [row!, row!.previousElementSibling!]) {
       expect(el.classList.contains('nq-cc-when-connected')).toBe(true);
       expect(el.classList.contains('nq-cc-when-hub')).toBe(false);
     }
+    const bare = mount(null, { switchAccount: false, menuRows: [{ label: 'Play free', onSelect() {} }] });
+    const [bareRow] = rowsOf(bare.host);
+    expect(bareRow!.previousElementSibling!.className).toContain('nq-cc-view-head');
+  });
+
+  test('signedOut: true shows the row, and More, with no wallet connected', () => {
+    const more = (signedOut: boolean) => {
+      const { host, handle } = mount(null, { rateApp: false, menuRows: [{ label: 'List a coin', signedOut, onSelect() {} }] });
+      handle.open();
+      return { hidden: (host.querySelector('.nq-cc-cell-more') as HTMLElement).hidden, gated: rowsOf(host)[0]!.classList.contains('nq-cc-when-connected') };
+    };
+    expect(more(true)).toEqual({ hidden: false, gated: false });
+    expect(more(false)).toEqual({ hidden: true, gated: true });
   });
 
   test('are there in Nimiq Pay, where Switch account is not', () => {
@@ -113,8 +126,7 @@ describe('menuRows', () => {
     const [row] = rowsOf(host);
     const shown = (el: Element) => !el.classList.contains('nq-cc-when-hub') && !el.classList.contains('nq-cc-when-out');
     expect(shown(row!)).toBe(true);
-    expect(shown(row!.previousElementSibling!)).toBe(true);
-    expect(row!.previousElementSibling!.className).toContain('nq-cc-divider');
+    expect(row!.previousElementSibling!.className).toContain('nq-cc-view-head');
     expect(row!.nextElementSibling!.textContent).toBe('Switch account');
     expect(shown(row!.nextElementSibling!)).toBe(false);
     row!.click();

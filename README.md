@@ -250,14 +250,23 @@ mountMiniWallet(document.querySelector('#corner')!, { wallet, i18n });
 
 The face shows wallet state: outline **Connect wallet ▾**, then identicon +
 short label once connected. Everything else lives one click away in a single
-menu. That menu holds the balance block, a Receive / Send action bar, the
-address behind Receive, Language and **Show amounts in** as collapsed rows, a
-network row on testnet only, Report a bug, and a quiet Disconnect.
+menu. The main view holds the signed-out Connect section or the wallet block
+(with Receive / Send and the address behind Receive), identity rows, Other
+chains (EVM), and a bottom icon strip with Language, an optional **Dark**
+switch, Report, and **More**. On testnet, the Network / Testnet badge stays
+below the strip. Language opens the flag-hex grid directly. **More** holds
+**Show amounts in**, **Open in Nimiq Pay**, host `menuRows`, **Switch
+account**, **Rate this app**, and a quiet Disconnect.
+
+Pass `darkMode: { isDark: () => ..., onToggle: () => ... }` to add the **Dark**
+switch cell to the icon strip (`role="switch"`). `isDark()` is re-read at
+mount, at each menu open, and after each tap, and the menu stays open.
 
 Inside Nimiq Pay (`wallet.mode === 'miniapp'`) the wallet is ambient, so the
-face collapses to the current-language flag and the menu keeps language alone.
-Omit `wallet` and you get the same pill in language-only form, for pages with no
-wallet concept at all.
+face collapses to the current-language flag. Omit `wallet` for the same pill in
+language-only form, for pages with no wallet concept at all. When Language is
+the only visible cell, opening the menu goes straight to the language grid with
+its back button hidden.
 
 > **Fonts are the host page's job.** The shell names Mulish (and Fira Mono for
 > addresses) in its font stacks but never loads a font file: it is a library
@@ -534,8 +543,9 @@ switcher: `chooseAddress` reopens the Hub's own account picker, which is the
 right screen for this and one we do not have to build. It needs no wiring and
 appears on any mini wallet with a wallet, hub mode only.
 
-Pass **`menuRows: [{ label, icon, onSelect }]`** to put your own rows above Switch
-account, for a connected wallet only. A tap closes the menu, focuses the wallet button
+Pass **`menuRows: [{ label, icon, onSelect }]`** to put your own rows in
+**More**, above Switch account, for a connected wallet only. Add `signedOut: true` to a row
+that should also show with no wallet connected. A tap closes the menu, focuses the wallet button
 and runs `onSelect` in the same gesture. Labels stay in the language they had at mount.
 
 `icon` is SVG markup you wrote yourself. It is inserted as HTML, so **never pass anything
@@ -659,11 +669,8 @@ replaces the host list.
 
 ### Report a bug (v0.8.0)
 
-The corner control carries the fleet's bug reporter, as a **Report a bug** row in
-the menu, below **Switch account** and above the footer. That order is Andrew's
-call and it is deliberate: switching accounts is something a person DOES, and
-reporting a bug is something that HAPPENS to them, so the frequent action goes
-above the rare one and the rare one sits with the other exits.
+The corner control carries the fleet's bug reporter as a **Report** cell in the
+menu's bottom icon strip (`aria-label` is **Report a bug**).
 
 **Since v0.21.0 a fleet app gets that row without wiring anything.** Left
 undefined, `reportBug` files through nimiq.bot into the repo derived from the
@@ -765,7 +772,8 @@ else, and it is the host's call because only the host knows when that moment is.
 
 ### Rate this app (v0.35.0)
 
-A **Rate this app** row sits directly above **Report a bug**. It opens a sheet
+A **Rate this app** row sits inside the **More** sub-view, above the Disconnect
+divider. It opens a sheet
 with five stars, a Review | Idea toggle and a text box, and posts to
 [nimiq.build](https://nimiq.build), the fleet's one public board for ratings and
 ideas.
@@ -1266,7 +1274,7 @@ rows.
 | | connected with `identity` |
 |---|---|
 | face | the host's `identicon` (if passed, else nothing, not even the placeholder hexagon) and `account.label`, else "Account" |
-| menu | the label, your `rows` (a tap calls `onSelect`, then closes the menu), Language, Disconnect |
+| menu | the label, your `rows` (a tap calls `onSelect`, then closes the menu), Language, Report (when configured), and Disconnect (inside More) |
 | never | any part of `account.address`, rename (it is keyed on the address), balance, staked, fiat total, Receive, Send and the built-in send view, history, contacts, scan, cashlink, Other chains, Show amounts in, Switch account |
 | network | none: no balance, staked or history reader and no name resolver is created, whatever `balance`, `getBalanceLuna`, `assets`, `history`, `names`, `evm` or `fiat` say |
 

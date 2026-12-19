@@ -125,7 +125,7 @@ describe('corner-control data', () => {
   // app and every mini-app surface would render the menu without it.
   test('the bug row is ungated by wallet state', async () => {
     const src = await Bun.file(new URL('./corner-control.ts', import.meta.url)).text();
-    const row = src.match(/const row = el\('button', 'nq-cc-row nq-cc-report'[^;]*;/);
+    const row = src.match(/const row = el\('button', 'nq-cc-cell nq-cc-cell-report nq-cc-report'[^;]*;/);
     expect(row).not.toBeNull();
     expect(row![0]).not.toContain('nq-cc-when-');
   });
@@ -1431,62 +1431,57 @@ describe('the menu order below the fold', () => {
     return host;
   }
 
-  /** The main view's rows in the order they are painted. */
+  /** The More sub-view's rows in the order they are painted. */
   function rows(host: HTMLElement): string[] {
-    const main = host.querySelector('.nq-cc-view-main')!;
-    return [...main.children].map((child) => {
+    const more = host.querySelector('.nq-cc-view-more')!;
+    return [...more.children].map((child) => {
       if (child.classList.contains('nq-cc-divider')) {
         return child.classList.contains('nq-cc-footer-divider') ? 'divider:footer' : 'divider';
       }
-      if (child.classList.contains('nq-cc-report')) return 'report';
       if (child.classList.contains('nq-cc-footer')) return 'footer';
       if (child.classList.contains('nq-cc-row')) {
-        return child.textContent?.includes('Switch') ? 'switch' : 'row';
+        if (child.textContent?.includes('Switch')) return 'switch';
+        if (child.textContent?.includes('Open in Nimiq Pay')) return 'pay';
+        return 'row';
       }
       return 'section';
     });
   }
 
-  test('Switch account comes before Report a bug', () => {
-    const order = rows(mount({ reportBug: { bot: { repo: 'nimiq.cool' } } }));
-    expect(order.indexOf('switch')).toBeGreaterThan(-1);
-    expect(order.indexOf('report')).toBeGreaterThan(-1);
-    expect(order.indexOf('switch')).toBeLessThan(order.indexOf('report'));
-  });
-
-  test('the pair shares ONE divider, and nothing separates the two rows', () => {
-    const order = rows(mount({ reportBug: { bot: { repo: 'nimiq.cool' } } }));
-    const i = order.indexOf('switch');
-    expect(order[i - 1]).toBe('divider');
-    expect(order[i + 1]).toBe('report');
-    expect(order[i + 2]).toBe('divider:footer');
-  });
-
-  // With only the switch row in the group, the divider has to hide with it —
-  // otherwise a signed-out menu paints a rule above nothing.
-  test('alone, the switch row takes its divider gate with it', () => {
-    const host = mount({ reportBug: false });
+  test('Switch account sits in More above the Disconnect divider; Report sits in the strip', () => {
+    const host = mount({ reportBug: { bot: { repo: 'nimiq.cool' } } });
     const order = rows(host);
     const i = order.indexOf('switch');
     expect(i).toBeGreaterThan(-1);
-    expect(order).not.toContain('report');
-    const divider = host.querySelector('.nq-cc-view-main')!.children[i - 1]!;
+    expect(order[i + 1]).toBe('divider:footer');
+    expect(order[i + 2]).toBe('footer');
+    expect(host.querySelector('.nq-cc-strip .nq-cc-report')).not.toBeNull();
+    expect(host.querySelector('.nq-cc-view-more .nq-cc-report')).toBeNull();
+  });
+
+  test('no stray divider sits above Switch account when nothing is above it in More', () => {
+    const host = mount({ reportBug: false });
+    const order = rows(host);
+    const i = order.indexOf('switch');
+    expect(i).toBe(1); // right after viewHeader ('section')
+    expect(order[i - 1]).toBe('section');
+  });
+
+  // With something above the switch row in More, the divider between them
+  // carries the switch row's gate so a signed-out menu shows no trailing rule.
+  test('alone below Open in Nimiq Pay, the switch row takes its divider gate with it', () => {
+    const host = mount({ reportBug: false, openInPay: 'https://wallet.nimiq.com' });
+    const order = rows(host);
+    const i = order.indexOf('switch');
+    expect(order[i - 1]).toBe('divider');
+    const divider = host.querySelector('.nq-cc-view-more')!.children[i - 1]!;
     expect(divider.className).toContain('nq-cc-when-connected');
   });
 
-  // Report a bug carries no account gate (a bug on a signed-out page is still a
-  // bug), so with it present the shared divider must NOT be gated either.
-  test('with the bug row present the shared divider is ungated', () => {
-    const host = mount({ reportBug: { bot: { repo: 'nimiq.cool' } } });
-    const order = rows(host);
-    const divider = host.querySelector('.nq-cc-view-main')!.children[order.indexOf('switch') - 1]!;
-    expect(divider.className).not.toContain('nq-cc-when-connected');
-  });
-
-  test('neither row means no divider for the group', () => {
-    const order = rows(mount({ reportBug: false, switchAccount: false }));
-    expect(order).not.toContain('switch');
-    expect(order).not.toContain('report');
+  test('neither option renders Switch account nor Report', () => {
+    const host = mount({ reportBug: false, switchAccount: false });
+    expect(rows(host)).not.toContain('switch');
+    expect(host.querySelector('.nq-cc-report')).toBeNull();
   });
 });
 
