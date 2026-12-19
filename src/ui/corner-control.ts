@@ -334,7 +334,7 @@ export interface CornerControlOptions {
   switchAccount?: boolean;
   /** 'test' renders the network row (mainnet says nothing). Default 'main'. */
   network?: 'main' | 'test';
-  /** Show the "Other chains" section: MetaMask, and any other browser wallet
+  /** Show other wallets behind the "Add a wallet" row: MetaMask, and any other browser wallet
    *  that announces itself over EIP-6963, on Polygon. Absent, nothing renders.
    *
    *  Signed out it is one Connect row per wallet. Connected it is the short 0x
@@ -443,7 +443,7 @@ export interface CornerControlOptions {
    *  is still called with it when wired, and nothing is drawn when not. The
    *  menu keeps that label, `rows`, Language, Report (when configured), and
    *  Disconnect (inside More). No balance, staked line, fiat total, Receive,
-   *  Send, history, contacts, scan, cashlink, Other chains, "Show amounts in"
+   *  Send, history, contacts, scan, cashlink, other wallets, "Show amounts in"
    *  or Switch account. Open in Nimiq Pay still follows `openInPay`.
    *
    *  It also makes NO network request: no balance, staked or history reader
