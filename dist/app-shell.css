@@ -39,12 +39,11 @@
   background:var(--nq-cc-menu-hover, rgba(31,35,72,.06)); color:var(--nq-cc-menu-fg, #1f2348); }
 .nq-cc-name-continue:focus-visible { outline:2px solid var(--nq-cc-accent, #0582ca); outline-offset:2px; }
 
-/* "Other chains": section label, wallet rows, the Soon rows */
-.nq-cc-evm-label { margin:2px 10px 4px; font-size:12px; font-weight:700; letter-spacing:.06em;
-  text-transform:uppercase; color:var(--nq-cc-menu-muted, rgba(31,35,72,.6)); }
+/* Non-Nimiq wallet rows (main view, Add a wallet, and single wallet view) */
+.nq-cc-evm[hidden] { display:none; }
 .nq-cc-evm-row { display:flex; align-items:center; gap:12px; width:100%; padding:7px 10px;
   border:none; border-radius:6px; background:none; font-family:inherit; text-align:left;
-  color:var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348)); }
+  box-sizing:border-box; color:var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348)); }
 button.nq-cc-evm-row { cursor:pointer;
   transition:background .15s var(--nimiq-ease, cubic-bezier(.25,0,0,1)); }
 button.nq-cc-evm-row:hover { background:var(--nq-cc-menu-hover, rgba(31,35,72,.06)); }
@@ -53,24 +52,48 @@ button.nq-cc-evm-row:disabled { cursor:default; }
 .nq-cc-evm-row[data-soon] .nq-cc-evm-mark,
 .nq-cc-evm-row[data-soon] .nq-cc-evm-id { opacity:.55; }
 .nq-cc-evm-mark { display:flex; align-items:center; justify-content:center; flex:none; width:28px; height:28px; }
-.nq-cc-evm-mark img { display:block; width:100%; height:100%; border-radius:6px; }
+.nq-cc-evm-mark img { display:block; width:100%; height:100%; border-radius:6px; object-fit:contain; }
 .nq-cc-evm-mark svg { display:block; width:20px; height:20px; }
-.nq-cc-evm-id { display:flex; flex-direction:column; gap:1px; min-width:0; }
-.nq-cc-evm-name { font-size:14px; font-weight:700; }
-.nq-cc-evm-sub { font-size:12px; font-weight:600; color:var(--nq-cc-menu-muted, rgba(31,35,72,.6)); }
+.nq-cc-wl-plus svg { width:16px; height:16px; }
+.nq-cc-evm-id { display:flex; flex-direction:column; gap:3px; min-width:0; flex:1 1 auto; }
+.nq-cc-evm-name { font-size:14px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.nq-cc-evm-sub { font-size:12px; font-weight:600; color:var(--nq-cc-menu-muted, rgba(31,35,72,.6));
+  overflow-wrap:anywhere; }
 .nq-cc-evm-sub:empty { display:none; }
 .nq-cc-evm-sub[data-error] { color:var(--nq-cc-danger, #d94432); }
-.nq-cc-evm-sub.nq-cc-evm-addr { font-family:'Fira Mono',ui-monospace,monospace; letter-spacing:.02em; }
-.nq-cc-evm-pill { margin-left:auto; flex:none; padding:3px 8px; border:none; border-radius:999px;
+.nq-cc-evm-sub.nq-cc-evm-addr { font-family:'Fira Mono',ui-monospace,monospace; letter-spacing:.02em;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.nq-cc-wl-coins { display:flex; align-items:center; gap:4px; }
+.nq-cc-wl-coin { display:block; width:16px; height:16px; flex:none; }
+.nq-cc-wl-coin svg { display:block; width:16px; height:16px; }
+.nq-cc-wl-e { margin-left:auto; display:flex; align-items:center; gap:9px; flex:none; }
+.nq-cc-wl-chev { width:7px; height:11px; flex:none; color:var(--nq-cc-menu-muted, rgba(31,35,72,.45)); }
+.nq-cc-wl-add .nq-cc-wl-add-label { flex:none; max-width:calc(100% - 71px); white-space:nowrap; overflow:hidden;
+  text-overflow:ellipsis; font-size:14px; font-weight:700; }
+/* A long label keeps its width: logos that no longer fit wrap out of sight whole. */
+.nq-cc-wl-add .nq-cc-wl-e { flex:1 1 0; min-width:0; justify-content:flex-end; }
+.nq-cc-wl-stack { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:0 3px; height:16px;
+  flex:0 1 auto; min-width:0; overflow:hidden; }
+.nq-cc-wl-stack img { display:block; width:16px; height:16px; flex:none; object-fit:contain; border-radius:3px; }
+.nq-cc-evm-pill { margin-left:auto; flex:none; padding:4px 10px; border:none; border-radius:999px;
   font-family:inherit; font-size:12px; font-weight:700; white-space:nowrap;
   background:var(--nq-cc-menu-line, rgba(31,35,72,.08));
   color:var(--nq-cc-menu-muted, rgba(31,35,72,.6)); }
-button.nq-cc-evm-pill { cursor:pointer;
-  transition:color .15s var(--nimiq-ease, cubic-bezier(.25,0,0,1)); }
-button.nq-cc-evm-pill:hover { color:var(--nq-cc-danger, #d94432); }
-button.nq-cc-evm-pill:focus-visible { outline:2px solid var(--nq-cc-accent, var(--nimiq-light-blue, #0582ca)); outline-offset:2px; }
+button.nq-cc-evm-row:disabled .nq-cc-evm-pill { opacity:.6; }
 .nq-cc-evm-assets { padding:0 2px; }
 .nq-cc-evm-assets:empty { display:none; }
+.nq-cc-evm-assets .nq-cc-wl-coin,
+.nq-cc-evm-assets .nq-cc-wl-coin svg { width:26px; height:26px; }
+.nq-cc-wl-big { font-family:'Fira Mono',ui-monospace,monospace; font-size:13px; text-align:center;
+  padding:2px 0 8px; color:var(--nq-cc-menu-muted, rgba(31,35,72,.6));
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.nq-cc-wl-big:empty { display:none; }
+.nq-cc-wl-footer { padding-top:2px; padding-bottom:6px; }
+.nq-cc-view-wallets, .nq-cc-view-wallet { display:none; }
+.nq-cc.nq-cc-show-wallets .nq-cc-view-main,
+.nq-cc.nq-cc-show-wallet .nq-cc-view-main { display:none; }
+.nq-cc.nq-cc-show-wallets .nq-cc-view-wallets { display:block; }
+.nq-cc.nq-cc-show-wallet .nq-cc-view-wallet { display:block; }
 
 /* ---- history: recent rows, the full list, one transaction (history-view.ts) */
 .nq-cc-view-history, .nq-cc-view-txdetail { display:none; }
@@ -277,6 +300,7 @@ button.nq-cc-evm-pill:focus-visible { outline:2px solid var(--nq-cc-accent, var(
   color:var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348)); text-align:left; }
 .nq-cc-menu[hidden] { display:none; }
 .nq-cc-divider { height:1px; margin:6px 4px; background:var(--nq-cc-menu-line, rgba(31,35,72,.08)); }
+.nq-cc-divider[hidden] { display:none; }
 .nq-cc-section { padding:6px 4px; position:relative; }
 
 /* signed out: navy Connect (bottom-right radial) + the quiet onboard line */
@@ -781,6 +805,7 @@ button.nq-cc-name:focus-visible { outline:2px solid var(--nq-cc-accent, var(--ni
   font-family:inherit; color:var(--nq-cc-menu-muted, rgba(31,35,72,.6)); cursor:pointer;
   transition:background .15s var(--nimiq-ease, cubic-bezier(.25,0,0,1)); }
 .nq-cc-back:hover { background:var(--nq-cc-menu-hover, rgba(31,35,72,.06)); }
+.nq-cc-back[hidden] { display:none; }
 .nq-cc-back:focus-visible, .nq-cc-shut:focus-visible { outline:2px solid var(--nq-cc-accent, var(--nimiq-light-blue, #0582ca)); outline-offset:-2px; }
 /* The X is a FILLED DISC, which is what the wallet ships and what a bare
    stroke glyph on a white card was not: the disc is what makes it read as a
@@ -891,10 +916,40 @@ button.nq-cc-name:focus-visible { outline:2px solid var(--nq-cc-accent, var(--ni
 .nq-cc-cashlink-slot { display:flex; align-items:center; justify-content:center; width:28px; height:24px;
   margin:0 4px; flex:none; color:var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348)); }
 .nq-cc-cashlink-slot svg { display:block; width:24px; height:24px; }
-/* The star and the bug are solid, so 16px of ink matches the 17px solid card. */
+/* The star is solid, so 16px of ink matches the 17px solid card. */
 .nq-cc-rate .nq-cc-cashlink-slot svg { width:16px; height:16px; }
-.nq-cc-report .nq-cc-cashlink-slot svg { width:17.3px; height:16px; }
+/* An outline needs a little more size than a solid glyph to look as big. */
+.nq-cc-switch .nq-cc-cashlink-slot svg { width:20px; height:18.6px; }
+/* An app's own row icon (menuRows) is drawn at the star's height. */
+.nq-cc-app-row .nq-cc-cashlink-slot svg { width:20px; height:16px; }
 .nq-cc-hexlogo { display:block; width:20px; height:18px; flex:none; }
+
+/* icon strip: replaces the rows below the wallet sections */
+.nq-cc-strip { display:flex; align-items:stretch; gap:2px; padding:4px 2px 2px; }
+.nq-cc-cell { flex:1 1 0; min-width:0; min-height:48px; display:flex; flex-direction:column;
+  align-items:center; justify-content:center; gap:4px; padding:6px 2px;
+  border:none; border-radius:6px; background:none; font-family:inherit; cursor:pointer;
+  color:var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348));
+  transition:background .15s var(--nimiq-ease, cubic-bezier(.25,0,0,1)); }
+.nq-cc-cell[hidden] { display:none; }
+.nq-cc-cell:hover { background:var(--nq-cc-menu-hover, rgba(31,35,72,.06)); }
+.nq-cc-cell:focus-visible { outline:2px solid var(--nq-cc-accent, var(--nimiq-light-blue, #0582ca)); outline-offset:-2px; }
+.nq-cc-cell-dark[aria-checked="true"] { color:var(--nq-cc-accent, var(--nimiq-light-blue, #0582ca)); }
+.nq-cc-cell-icon { display:flex; align-items:center; justify-content:center; height:24px; flex:none; }
+.nq-cc-cell-icon svg { display:block; width:18px; height:18px; }
+.nq-cc-cell-lang .nq-cc-cell-icon svg { width:24px; height:21.6px; }
+.nq-cc-cell-report .nq-cc-cell-icon svg { width:18.9px; height:17.5px; }
+.nq-cc-cell-more .nq-cc-cell-icon svg { width:19.5px; height:18px; }
+.nq-cc-cell-label { max-width:100%; font-size:11.5px; font-weight:600; line-height:1.45;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+/* language and more sub-views */
+.nq-cc-view-lang, .nq-cc-view-more { display:none; }
+.nq-cc.nq-cc-show-lang .nq-cc-view-main,
+.nq-cc.nq-cc-show-more .nq-cc-view-main { display:none; }
+.nq-cc.nq-cc-show-lang .nq-cc-view-lang { display:block; }
+.nq-cc.nq-cc-show-more .nq-cc-view-more { display:block; }
+.nq-cc .nq-cc-view-lang .nq-cc-grid { max-height:336px; }
 .nq-cc-acc { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%;
   padding:7px 10px; border:none; border-radius:6px; background:none; font-family:inherit; text-align:left;
   cursor:pointer; transition:background .15s var(--nimiq-ease, cubic-bezier(.25,0,0,1)); }
@@ -968,12 +1023,16 @@ button.nq-cc-name:focus-visible { outline:2px solid var(--nq-cc-accent, var(--ni
 .nq-cc-card-name { font-size:13px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .nq-cc-card-ticker { font-size:12px; font-weight:700; letter-spacing:.06em; }
 
-/* footer: quiet Disconnect; network row ONLY on testnet */
-.nq-cc-footer { display:flex; align-items:center; justify-content:space-between; padding:6px 10px 8px;
+/* footer: Disconnect centred inside More; network row ONLY on testnet in main view */
+.nq-cc-footer { display:flex; align-items:center; justify-content:center; padding:6px 10px 8px;
   font-size:12px; font-weight:600; color:var(--nq-cc-menu-muted, rgba(31,35,72,.45)); }
+.nq-cc-footer[hidden] { display:none; }
+.nq-cc-more-footer { padding-top:2px; padding-bottom:6px; }
 .nq-cc-net-group { display:none; align-items:center; gap:8px; }
 .nq-cc[data-testnet] .nq-cc-net-group { display:inline-flex; }
-.nq-cc:not([data-testnet]) .nq-cc-footer { justify-content:center; padding-top:2px; padding-bottom:6px; }
+.nq-cc-net-footer, .nq-cc-net-divider { display:none; }
+.nq-cc[data-testnet] .nq-cc-net-divider { display:block; }
+.nq-cc[data-testnet] .nq-cc-net-footer { display:flex; }
 .nq-cc-disconnect { padding:10px 8px; margin:-8px; border:none; background:none; cursor:pointer;
   font-family:inherit; font-size:12px; font-weight:600; color:var(--nq-cc-menu-muted, rgba(31,35,72,.45));
   transition:color .15s var(--nimiq-ease, cubic-bezier(.25,0,0,1)); }
@@ -983,11 +1042,10 @@ button.nq-cc-name:focus-visible { outline:2px solid var(--nq-cc-accent, var(--ni
   color:var(--nq-cc-warning, #fc8702);
   background:color-mix(in srgb, var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348)) 7%, transparent);
   padding:5px 8px; border-radius:4px; }
-/* no footer at all when there is nothing to show */
-.nq-cc:not([data-testnet]):not([data-connected]) .nq-cc-footer,
-.nq-cc:not([data-testnet]):not([data-connected]) .nq-cc-footer-divider,
-.nq-cc[data-mode="miniapp"]:not([data-testnet]) .nq-cc-footer,
-.nq-cc[data-mode="miniapp"]:not([data-testnet]) .nq-cc-footer-divider { display:none; }
+.nq-cc:not([data-connected]) .nq-cc-more-footer,
+.nq-cc:not([data-connected]) .nq-cc-footer-divider,
+.nq-cc[data-mode="miniapp"] .nq-cc-more-footer,
+.nq-cc[data-mode="miniapp"] .nq-cc-footer-divider { display:none; }
 
 /* Were style attributes in inserted markup, which a style-src without
    'unsafe-inline' drops. Classes carry them now. */
