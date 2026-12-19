@@ -1261,7 +1261,7 @@ along with `MenuWalletCoin`):
 import type { MenuWallet, MenuWalletCoin } from 'nimiq-app-shell';
 
 const xverse: MenuWallet = {
-  id: 'xverse',
+  id: 'xverse',               // unique in the list
   name: 'Xverse',
   icon: '/logos/xverse.png',
   coins: ['btc'],

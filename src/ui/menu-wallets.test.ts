@@ -531,6 +531,163 @@ describe('single wallet view', () => {
 });
 
 describe('safety and gating', () => {
+  test('a connect that never answers does not lock the other wallets', async () => {
+    const never = () => new Promise<never>(() => {});
+    const a = fakeMenuWallet({ id: 'a', connectImpl: never });
+    const b = fakeMenuWallet({ id: 'b' });
+    const { q, handle } = mount({ wallets: [a, b] });
+    handle.open();
+    q('.nq-cc-wl-add')!.click();
+    q('[data-wallet-id="a"]')!.click();
+    expect((q('[data-wallet-id="b"]') as HTMLButtonElement).disabled).toBe(true);
+    q('.nq-cc-view-wallets .nq-cc-back')!.click();
+    expect((q('[data-wallet-id="b"]') as HTMLButtonElement).disabled).toBe(false);
+
+    // Closing the menu frees them too.
+    q('.nq-cc-wl-add')!.click();
+    q('[data-wallet-id="a"]')!.click();
+    handle.close();
+    expect((q('[data-wallet-id="b"]') as HTMLButtonElement).disabled).toBe(false);
+
+    // So does the account arriving while connect() itself still hangs.
+    handle.open();
+    q('.nq-cc-wl-add')!.click();
+    q('[data-wallet-id="a"]')!.click();
+    a.setAccount({ address: BTC_A });
+    expect((q('[data-wallet-id="b"]') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  test('a late failure from an abandoned connect does not touch the newer one', async () => {
+    let failA!: (e: unknown) => void;
+    const a = fakeMenuWallet({ id: 'a', connectImpl: () => new Promise((_, no) => { failA = no; }) });
+    const b = fakeMenuWallet({ id: 'b', connectImpl: () => new Promise(() => {}) });
+    const { q, handle } = mount({ wallets: [a, b] });
+    handle.open();
+    q('.nq-cc-wl-add')!.click();
+    q('[data-wallet-id="a"]')!.click();
+    q('.nq-cc-view-wallets .nq-cc-back')!.click();
+    q('.nq-cc-wl-add')!.click();
+    q('[data-wallet-id="b"]')!.click();
+    failA(new Error('late'));
+    await settle();
+    expect(q('[data-wallet-id="a"] .nq-cc-evm-sub')?.textContent).toBe('');
+    expect(q('[data-wallet-id="b"] .nq-cc-evm-sub')?.textContent).not.toBe('');
+    expect((q('[data-wallet-id="a"]') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  test('an asset address that changes under the same account is the one Receive opens', async () => {
+    let addr = BTC_A;
+    let fire = () => {};
+    const w: MenuWallet = {
+      id: 'x', name: 'X', icon: ICON('x'), coins: ['btc'], ready: true, account: { address: BTC_A },
+      connect: async () => null, disconnect() {}, onChange: (cb) => { fire = cb; return () => {}; },
+      assets: () => [{ ticker: 'BTC', network: 'Bitcoin', decimals: 8, address: addr, balance: async () => 1n }],
+    };
+    const { q, handle } = mount({ wallets: [w] });
+    handle.open();
+    q('[data-wallet-key="w:x"]')!.click();
+    await settle();
+    addr = BTC_B;
+    fire();
+    q('.nq-cc-evm-assets .nq-al-row')!.click();
+    expect(q('.nq-cc-address')?.textContent).toBe(BTC_B);
+  });
+
+  test('assets() or disconnect() throwing never leaves an old address on the main row', () => {
+    let account: { address: string } | null = { address: BTC_A };
+    let fire = () => {};
+    const w: MenuWallet = {
+      id: 'x', name: 'X', icon: ICON('x'), coins: ['btc'], ready: true,
+      get account() { return account; },
+      connect: async () => null, disconnect() { throw new Error('no'); },
+      onChange: (cb) => { fire = cb; return () => {}; },
+      assets: () => { throw new Error('no'); },
+    };
+    const { q, handle } = mount({ wallets: [w] });
+    handle.open();
+    q('[data-wallet-key="w:x"]')!.click();
+    account = { address: BTC_B };
+    fire();
+    expect(q('.nq-cc-wl-on .nq-cc-evm-addr')?.title).toBe(BTC_B);
+    expect(q('.nq-cc-wl-big')?.title).toBe(BTC_B);
+    q('.nq-cc-evm-disconnect')!.click();
+    expect(handle.el.classList.contains('nq-cc-show-wallet')).toBe(false);
+  });
+
+  test('a balance asked for after the account moved is never read for the old one', async () => {
+    const x = fakeMenuWallet({ id: 'x', account: { address: BTC_A }, withAssets: true });
+    let picked: ShellAsset | null = null;
+    const host = document.createElement('div');
+    const section = mountEvmSection(host, {
+      wallets: [x], glyph: '<svg></svg>', onReceive: (a) => { picked = a; },
+      i18n: createI18n({ locales: mergeLocales(shellLocales), fallback: 'en', initial: 'en' }),
+    });
+    section.openWallet('w:x');
+    await settle();
+    (host.querySelector('.nq-al-row') as HTMLElement).click();
+    const calls = x.balanceCalls;
+    x.setAccount({ address: BTC_B });
+    await settle();
+    const after = x.balanceCalls;
+    expect(after).toBeGreaterThan(calls);
+    expect(await picked!.balance()).toBeNull();
+    expect(x.balanceCalls).toBe(after);
+    section.destroy();
+  });
+
+  test('EVM connect() runs inside the tap', () => {
+    const evm = createEvmWallet();
+    let calls = 0;
+    announceEvm({ request: async () => [] } as unknown as Eip1193Provider);
+    evm.connect = () => { calls += 1; return new Promise(() => {}); };
+    const { q, handle } = mount({ evm });
+    handle.open();
+    q('.nq-cc-wl-add')!.click();
+    q(`[data-connector="${METAMASK_RDNS}"]`)!.click();
+    expect(calls).toBe(1);
+    evm.destroy();
+  });
+
+  test("another wallet's change leaves an open Receive alone; its own closes it", async () => {
+    const a = fakeMenuWallet({ id: 'a', account: { address: BTC_A }, withAssets: true });
+    const b = fakeMenuWallet({ id: 'b' });
+    const { q, handle } = mount({ wallets: [a, b] });
+    handle.open();
+    q('[data-wallet-key="w:a"]')!.click();
+    await settle();
+    q('.nq-cc-evm-assets .nq-al-row')!.click();
+    b.setAccount({ address: BTC_B });
+    expect(handle.el.classList.contains('nq-cc-show-receive')).toBe(true);
+    a.setAccount(null);
+    expect(handle.el.classList.contains('nq-cc-show-receive')).toBe(false);
+  });
+
+  test('closing the menu leaves every wallet view', () => {
+    const a = fakeMenuWallet({ id: 'a', account: { address: BTC_A } });
+    const b = fakeMenuWallet({ id: 'b' });
+    const { q, handle } = mount({ wallets: [a, b] });
+    handle.open();
+    q('.nq-cc-wl-add')!.click();
+    handle.close();
+    expect(handle.el.classList.contains('nq-cc-show-wallets')).toBe(false);
+    handle.open();
+    q('[data-wallet-key="w:a"]')!.click();
+    handle.close();
+    expect(handle.el.classList.contains('nq-cc-show-wallet')).toBe(false);
+  });
+
+  test('hostile name in the Add list is text, and a broken logo falls back to the glyph', () => {
+    const name = '<img src=x onerror=alert(1)>';
+    const a = fakeMenuWallet({ id: 'a', name });
+    const { q, all, handle } = mount({ wallets: [a] });
+    handle.open();
+    expect(q('[data-wallet-id="a"] .nq-cc-evm-name')?.textContent).toBe(name);
+    expect(all('[data-wallet-id="a"] img')).toHaveLength(1);
+    q('[data-wallet-id="a"] img')!.dispatchEvent(new win.Event('error') as never);
+    expect(q('[data-wallet-id="a"] .nq-cc-evm-mark img')).toBeNull();
+    expect(q('[data-wallet-id="a"] .nq-cc-evm-mark svg')).not.toBeNull();
+  });
+
   test('an asset without an address receives on its own wallet, never on the Nimiq address', async () => {
     const xverse: MenuWallet = {
       id: 'xverse', name: 'Xverse', icon: ICON('x'), coins: ['btc'], ready: true,

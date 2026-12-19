@@ -265,8 +265,8 @@ describe('connected to EVM', () => {
       expect(mainRow.querySelector('img')?.getAttribute('src')).toBe(ICON);
       expect(mainRow.querySelectorAll('.nq-cc-wl-coins svg')).toHaveLength(2);
 
-      // The Add row says "Add a wallet" while connected; opening it shows only Soon rows.
-      expect(q('.nq-cc-wl-add-label')?.textContent).toBe('Add a wallet');
+      // Nothing is left to connect (Soon rows do not count), so there is no Add row.
+      expect(q('.nq-cc-wl-add')).toBeNull();
       expect(all('.nq-cc-evm-wallets button.nq-cc-evm-row')).toHaveLength(0);
       expect(all('.nq-cc-evm-planned .nq-cc-evm-row')).toHaveLength(2);
 

@@ -2104,6 +2104,7 @@ export function mountMiniWallet(
   }
   function closeWallets(returnFocus = true): void {
     root.classList.remove('nq-cc-show-wallets');
+    evmSection?.cancelConnect();
     if (returnFocus) evmSection?.focusAdd();
   }
   function openWalletView(): void {
@@ -3677,6 +3678,7 @@ export function mountMiniWallet(
       root.classList.remove('nq-cc-show-more');
       root.classList.remove('nq-cc-show-wallets');
       root.classList.remove('nq-cc-show-wallet');
+      evmSection?.cancelConnect();
       evmSection?.closeViews();
       window.removeEventListener('resize', clampMenu);
       document.removeEventListener('click', onDocClick, true);

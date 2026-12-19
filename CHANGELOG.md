@@ -16,6 +16,7 @@ docs/NEXT-SESSION.md.
 | New locale keys | `shell.dark`, `shell.more`, and `shell.reportShort` added to all 13 shipped locales. |
 | `wallets` option and unified wallet row | All non-Nimiq wallets (`evm` and host-supplied `MenuWallet` entries) now sit behind one **Add a wallet** row (labelled **Other wallets** while no wallet of any kind is connected) with up to 4 logos. Connected wallets appear on the main menu with logo, name, short address, coin marks, and chevron, and open a per-wallet view with centred short address, assets (or coin marks and names when `assets()` is absent), and centred Disconnect. Removes the "Other chains" heading and the "Nimiq" label above the signed-out Connect button. |
 | New public types and coin marks | Exports `MenuWallet` and `MenuWalletCoin` (`src/wallet/menu-wallet.ts`) from the package root. Adds verbatim BTC, USDC and USDT SVG marks in `src/ui/coin-icons.ts`. |
+| `mountEvmSection` layout (breaking if you call it directly) | Token rows and Disconnect now show after the connected wallet's row is tapped, not at once. `mountMiniWallet` callers change nothing. |
 | Wallet locale keys updated | Adds `shell.addWallet`, `shell.otherWallets`, `shell.walletOpenInApp`, and `shell.walletInstall` to all 13 shipped locales; removes unused `shell.evmOtherChains` and `shell.evmSub`. |
 
 ## v0.42.1

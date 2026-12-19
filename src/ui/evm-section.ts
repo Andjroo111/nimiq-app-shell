@@ -91,6 +91,9 @@ export interface EvmSectionHandle {
   openWallet(key: string): boolean;
   /** Clear and close any open wallet view state without moving focus. */
   closeViews(): void;
+  /** Stop waiting for a connect that has not answered, so every wallet can be
+   *  tapped again. An account that still arrives shows as usual. */
+  cancelConnect(): void;
   /** Put focus on the Add row if present. */
   focusAdd(): void;
   /** Put focus on a connected wallet's main-view row if present. */
@@ -263,6 +266,8 @@ export function mountEvmSection(parent: HTMLElement, options: EvmSectionOptions)
 
   /** Key of the row mid-connect, and the notice left by the last attempt. */
   let busy: string | null = null;
+  /** Bumped per attempt and on cancelConnect: an answer from an older one is ignored. */
+  let attempt = 0;
   let notice: { key: string; textKey: string; name?: string; error: boolean } | null = null;
   let destroyed = false;
   let contentVisible = false;
@@ -338,7 +343,8 @@ export function mountEvmSection(parent: HTMLElement, options: EvmSectionOptions)
         getAssets: wallet.assets
           ? () => {
             if (destroyed || !wallet.account) return [];
-            const raw = wallet.assets!();
+            let raw: readonly ShellAsset[];
+            try { raw = wallet.assets!(); } catch { return []; }
             return raw.map((item) => {
               const wrapped: ShellAsset = {
                 ...item,
@@ -380,17 +386,17 @@ export function mountEvmSection(parent: HTMLElement, options: EvmSectionOptions)
     return evm.connectors.filter((c) => c.kind === 'planned');
   }
 
-  async function finishConnect(item: ConnectTarget, promise: Promise<unknown>): Promise<void> {
+  async function finishConnect(item: ConnectTarget, promise: Promise<unknown>, mine: number): Promise<void> {
     try {
       await promise;
-      if (destroyed) return;
+      if (destroyed || mine !== attempt) return;
       busy = null;
       const connected = item.kind === 'evm' ? !!evm?.account : !!item.wallet.account;
       const connectedKey = item.kind === 'evm' ? 'evm' : item.key;
       render();
       if (connected) options.onConnected?.(connectedKey);
     } catch (err) {
-      if (destroyed) return;
+      if (destroyed || mine !== attempt) return;
       busy = null;
       const cancelled = evmFailure(err) === 'cancelled';
       notice = {
@@ -414,6 +420,7 @@ export function mountEvmSection(parent: HTMLElement, options: EvmSectionOptions)
         return;
       }
       busy = item.key;
+      const mine = ++attempt;
       // Call synchronously inside the tap before any await or DOM work so
       // browsers keep the user activation for the wallet popup.
       let p: Promise<unknown>;
@@ -423,7 +430,7 @@ export function mountEvmSection(parent: HTMLElement, options: EvmSectionOptions)
         p = Promise.reject(err);
       }
       render();
-      void finishConnect(item, p);
+      void finishConnect(item, p, mine);
       return;
     }
 
@@ -440,6 +447,7 @@ export function mountEvmSection(parent: HTMLElement, options: EvmSectionOptions)
       return;
     }
     busy = item.key;
+    const mine = ++attempt;
     // Call synchronously inside the tap before any await or DOM work.
     let p: Promise<unknown>;
     try {
@@ -448,7 +456,12 @@ export function mountEvmSection(parent: HTMLElement, options: EvmSectionOptions)
       p = Promise.reject(err);
     }
     render();
-    void finishConnect(item, p);
+    void finishConnect(item, p, mine);
+  }
+
+  /** Mounted on its own (no walletHost), the detail shows only while one is open. */
+  function syncDetail(): void {
+    if (!options.walletHost) walletContainer.hidden = openKey === null;
   }
 
   function clearAssetView(): void {
@@ -499,6 +512,7 @@ export function mountEvmSection(parent: HTMLElement, options: EvmSectionOptions)
       openKey = null;
       openAddr = null;
       clearAssetView();
+      syncDetail();
       options.onCloseWallet?.('gone');
       return;
     }
@@ -507,8 +521,10 @@ export function mountEvmSection(parent: HTMLElement, options: EvmSectionOptions)
       clearAssetView();
       renderWalletDetail(entry);
       if (refreshNow && isMenuOpen()) void assetList?.refresh(true);
-    } else if (options.walletTitle) {
-      options.walletTitle.textContent = entry.name;
+    } else {
+      if (options.walletTitle) options.walletTitle.textContent = entry.name;
+      // The account can stay while an asset's own address or balance moved.
+      if (refreshNow && isMenuOpen()) void assetList?.refresh(true);
     }
   }
 
@@ -518,7 +534,8 @@ export function mountEvmSection(parent: HTMLElement, options: EvmSectionOptions)
     openKey = null;
     openAddr = null;
     clearAssetView();
-    entry?.disconnect();
+    // A disconnect that throws leaves the account, so its row simply stays.
+    try { entry?.disconnect(); } catch { /* row stays */ }
     render();
     options.onCloseWallet?.('disconnect');
   });
@@ -527,7 +544,7 @@ export function mountEvmSection(parent: HTMLElement, options: EvmSectionOptions)
     const connected = connectedEntries();
     const connectable = connectableTargets();
     const planned = plannedConnectors();
-    const showAdd = connectable.length > 0 || planned.length > 0;
+    const showAdd = connectable.length > 0;
     const hasRows = connected.length > 0 || showAdd;
 
     contentVisible = hasRows;
@@ -630,6 +647,7 @@ export function mountEvmSection(parent: HTMLElement, options: EvmSectionOptions)
     }
 
     disconnectBtn.textContent = i18n.t('shell.disconnect');
+    syncDetail();
     options.onVisibilityChange?.(hasRows);
   }
 
@@ -640,6 +658,7 @@ export function mountEvmSection(parent: HTMLElement, options: EvmSectionOptions)
     openAddr = entry.address;
     clearAssetView();
     renderWalletDetail(entry);
+    syncDetail();
     if (isMenuOpen()) void assetList?.refresh();
     return true;
   }
@@ -648,6 +667,14 @@ export function mountEvmSection(parent: HTMLElement, options: EvmSectionOptions)
     openKey = null;
     openAddr = null;
     clearAssetView();
+    syncDetail();
+  }
+
+  function cancelConnect(): void {
+    if (!busy) return;
+    busy = null;
+    attempt += 1;
+    render();
   }
 
   async function refresh(force = false): Promise<void> {
@@ -660,8 +687,10 @@ export function mountEvmSection(parent: HTMLElement, options: EvmSectionOptions)
     unsubs.push(evm.onAccountChange(() => {
       if (destroyed) return;
       if (notice?.key.startsWith('evm:')) notice = null;
-      syncOpenWallet(true);
+      // Connected, even if connect() itself never answers.
+      if (evm.account && busy?.startsWith('evm:')) busy = null;
       render();
+      syncOpenWallet(true);
       options.onAccountChange?.('evm');
     }));
     unsubs.push(evm.onConnectorsChange(() => {
@@ -674,8 +703,9 @@ export function mountEvmSection(parent: HTMLElement, options: EvmSectionOptions)
     unsubs.push(wallet.onChange(() => {
       if (destroyed) return;
       if (notice?.key === key) notice = null;
-      syncOpenWallet(true);
+      if (wallet.account && busy === key) busy = null;
       render();
+      syncOpenWallet(true);
       options.onAccountChange?.(key);
     }));
   }
@@ -691,6 +721,7 @@ export function mountEvmSection(parent: HTMLElement, options: EvmSectionOptions)
     openWalletKey: () => openKey,
     openWallet,
     closeViews,
+    cancelConnect,
     focusAdd: () => { addBtn?.focus(); },
     focusWallet: (key) => { connectedButtons.get(key)?.focus(); },
     destroy() {
