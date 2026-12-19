@@ -3,7 +3,7 @@
 Started at v0.35.0. Earlier releases are in the git log (`release:` commits) and in
 docs/NEXT-SESSION.md.
 
-## Unreleased
+## v0.43.1
 
 | Change | What it does for an app |
 |---|---|
@@ -20,6 +20,7 @@ docs/NEXT-SESSION.md.
 | Icon weight (Andrew, 2026-12-19) | The Switch account outline is thicker, and app row icons draw at the star's 16px height, so every glyph in the strip and in More carries about the same weight. |
 | Migration note | Hosts that insert their own rows into `.nq-cc-view-main` or look up `.nq-cc-acc` must move to `menuRows` and `darkMode`. |
 | New locale keys | `shell.dark`, `shell.more`, and `shell.reportShort` added to all 13 shipped locales. |
+| Language cell | The strip's Language cell has the class `.nq-cc-cell-lang` and shows the language's own name ("English"); the Report cell shows the short word. The full phrases are in `aria-label`. Tests that look for "Language" or "Report a bug" as text need this. |
 | `wallets` option and unified wallet row | All non-Nimiq wallets (`evm` and host-supplied `MenuWallet` entries) now sit behind one **Add a wallet** row (labelled **Other wallets** while no wallet of any kind is connected) with up to 4 logos. Connected wallets appear on the main menu with logo, name, short address, coin marks, and chevron, and open a per-wallet view with centred short address, assets (or coin marks and names when `assets()` is absent), and centred Disconnect. Removes the "Other chains" heading and the "Nimiq" label above the signed-out Connect button. |
 | New public types and coin marks | Exports `MenuWallet` and `MenuWalletCoin` (`src/wallet/menu-wallet.ts`) from the package root. Adds verbatim BTC, USDC and USDT SVG marks in `src/ui/coin-icons.ts`. |
 | `mountEvmSection` layout (breaking if you call it directly) | Token rows and Disconnect now show after the connected wallet's row is tapped, not at once. `mountMiniWallet` callers change nothing. |

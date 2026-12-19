@@ -1309,7 +1309,7 @@ rows.
 |---|---|
 | face | the host's `identicon` (if passed, else nothing, not even the placeholder hexagon) and `account.label`, else "Account" |
 | menu | the label, your `rows` (a tap calls `onSelect`, then closes the menu), Language, Report (when configured), and Disconnect (inside More) |
-| never | any part of `account.address`, rename (it is keyed on the address), balance, staked, fiat total, Receive, Send and the built-in send view, history, contacts, scan, cashlink, Other chains, Show amounts in, Switch account |
+| never | any part of `account.address`, rename (it is keyed on the address), balance, staked, fiat total, Receive, Send and the built-in send view, history, contacts, scan, cashlink, other wallets, Show amounts in, Switch account |
 | network | none: no balance, staked or history reader and no name resolver is created, whatever `balance`, `getBalanceLuna`, `assets`, `history`, `names`, `evm` or `fiat` say |
 
 Signed out it is the ordinary **Connect wallet** control, and an account change
@@ -1324,10 +1324,10 @@ The mini wallet's styles are `<style>` elements it creates at mount. Under a
 
 | route | what to set |
 |---|---|
-| nonce | `styleNonce: '<the page nonce>'`; every `<style>` the mini wallet and what it mounts (asset stack, Other chains token stack, bug sheet) create carries it |
+| nonce | `styleNonce: '<the page nonce>'`; every `<style>` the mini wallet and what it mounts (asset stack, other wallets token stack, bug sheet) create carries it |
 | no injection | `injectStyles: false`, and ship the CSS yourself: link `dist/app-shell.css`, or write `MINI_WALLET_CSS` (exported from the package root) into your own stylesheet; they are the same string |
 
-- `injectStyles: false` now also covers the asset stack, the Other chains
+- `injectStyles: false` now also covers the asset stack, the other wallets
   token stack and the bug sheet, which used to inject their own `<style>`
   regardless. A host that already passed `false` must ship the whole
   `dist/app-shell.css` (or `MINI_WALLET_CSS`), not only the corner's old CSS.
