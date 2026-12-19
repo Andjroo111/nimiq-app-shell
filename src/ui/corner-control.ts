@@ -1282,7 +1282,7 @@ button.nq-cc-name:focus-visible { outline:2px solid var(--nq-cc-accent, var(--ni
 .nq-cc-cell-lang .nq-cc-cell-icon svg { width:24px; height:21.6px; }
 .nq-cc-cell-report .nq-cc-cell-icon svg { width:18.9px; height:17.5px; }
 .nq-cc-cell-more .nq-cc-cell-icon svg { width:19.5px; height:18px; }
-.nq-cc-cell-label { max-width:100%; font-size:11.5px; font-weight:600; line-height:1.2;
+.nq-cc-cell-label { max-width:100%; font-size:11.5px; font-weight:600; line-height:1.45;
   overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 
 /* language and more sub-views */
@@ -3699,7 +3699,6 @@ export function mountMiniWallet(
       }
       renderFace();
       syncMore();
-      if (!menu.hidden) syncLanguageOnly();
       balanceStack.hidden = true;
       balanceStaked.hidden = true;
       return;
