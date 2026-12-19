@@ -133,6 +133,8 @@ export function mountWalletPill(
     btn.className = 'nq-connect';
     btn.type = 'button';
     btn.innerHTML = `<span>${i18n.t('shell.connectWallet')}</span>`;
+    // The tap opens the Hub's window, so its code is loaded before it.
+    if (wallet.mode === 'hub') void wallet.prepareSigning?.().catch(() => {});
     btn.addEventListener('click', async () => {
       btn.disabled = true;
       btn.innerHTML = `<span>${i18n.t('shell.connecting')}</span>`;

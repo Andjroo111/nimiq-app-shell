@@ -49,6 +49,7 @@ page for a while.
 
 | Release | What |
 | --- | --- |
+| v0.42.1 | `connect` and `pay` open the Hub's window in the caller's tick, and the menu and the pill load the Hub code before the tap. Safari blocks a window that opens too late after the tap; on an iPhone a lock request in between was enough. One shared load of the Hub code; a payment refuses if its account changed before the Hub opened. `signAndSend` still waits for the block height unless the caller passes it. |
 | v0.42.0 | App rows in the wallet menu, `menuRows` (#64, first user: nimiq.casino); a warning, not a block, before paying the same address again after an unclear wallet answer, and details that follow the account (#63); dead mainnet fallback node dropped (#62). Trap: a red check on rows in identity mode keeps the test process running and eats memory, so run tests with a time limit. |
 | v0.41.0 | History page reader that counts rows (`createNimHistoryPageReader`, `parseNimTransactionPage`), account types on `ShellTx` (#60). First user: nimiq.rocks. Keep pages per address: a page does not record its own. |
 | v0.40.0 | Hot wallet limit + `runHotTopUp` + `mountLongPress` (#57); one pop-up frame `SHEET_FRAME_CSS` for hot wallet, bug, rate and fullscreen (#58). Follow-ups: the focus test misses rate-app.ts; the vendored RPC list still names a dead second node (nimiq-settlement #74). |
