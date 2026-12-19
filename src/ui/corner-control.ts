@@ -490,6 +490,32 @@ export interface CornerControlHandle {
   readonly fiatTicker: string | null;
 }
 
+type SendSettled =
+  | { kind: 'sent' | 'pending' | 'unconfirmed' | 'cancelled' }
+  | { kind: 'failed'; key: string };
+
+/** What stops a second payment. It belongs to the WALLET, not to the mount: an
+ *  app that changes its theme destroys the menu and mounts it again, and a new
+ *  menu that forgot an open or unconfirmed payment would offer to pay twice. */
+interface PayGuard {
+  /** Recipients whose last payment has no known outcome, for this page. Only a
+   *  payment that went out clears one: a cancelled or failed retry says nothing
+   *  about the first payment. */
+  unconfirmed: Set<string>;
+  sending: { account: { address: string; label: string } | null; recipient: string; amount: string } | null;
+  cashlinkInFlight: boolean;
+  /** The newest live mount, told the answer when the mount that asked is gone. */
+  heir: { sendSettled(o: SendSettled): void; cashlinkFailed(err: unknown): void } | null;
+}
+const payGuards = new WeakMap<object, PayGuard>();
+function payGuardOf(wallet: object | null | undefined): PayGuard {
+  const known = wallet ? payGuards.get(wallet) : undefined;
+  if (known) return known;
+  const fresh: PayGuard = { unconfirmed: new Set(), sending: null, cashlinkInFlight: false, heir: null };
+  if (wallet) payGuards.set(wallet, fresh);
+  return fresh;
+}
+
 const STYLE_ID = 'nimiq-shell-corner-control-style';
 const FIAT_STORE_KEY = 'nq-shell:fiat';
 const LABEL_STORE_PREFIX = 'nq-shell:label:';
@@ -2788,7 +2814,7 @@ export function mountMiniWallet(
   // until the first settles, and surface clear failures or unknown outcomes
   // with the same messages the send sheet uses.
   let destroyed = false;
-  let cashlinkInFlight = false;
+  const payGuard = payGuardOf(wallet);
   let cashlinkErrorKey: string | null = null;
   const hasCashlink = Boolean(options.createCashlink ?? wallet?.createCashlink);
   // The footer, which only exists when there is something for it. An
@@ -2797,19 +2823,38 @@ export function mountMiniWallet(
   const sendToFoot = el('div', 'nq-cc-sendto-foot', sendToBody);
   sendToFoot.hidden = !hasCashlink && !options.scan;
   const cashlinkError = el('p', 'nq-cc-send-error', sendToBody);
+  function cashlinkFailed(err: unknown): void {
+    const outcome = sendErrorOutcome(err);
+    if (outcome.state === 'pending') {
+      const isRealPending = describeWalletError(err).kind === 'pending';
+      setOpen(true);
+      leaveStripViews();
+      showSendOutcome(isRealPending ? 'pending' : 'unconfirmed');
+      root.classList.remove('nq-cc-show-sendto');
+      root.classList.add('nq-cc-show-send');
+    } else if (outcome.state === 'failed') {
+      const f = describeSendFailure(err);
+      cashlinkErrorKey = f.hintKey ?? 'shell.sendFailed';
+      cashlinkError.textContent = i18n.t(cashlinkErrorKey);
+      setOpen(true);
+      leaveStripViews();
+      root.classList.remove('nq-cc-show-send');
+      root.classList.add('nq-cc-show-sendto');
+    }
+  }
   function runCashlink(): void {
     if (options.createCashlink) {
-      if (cashlinkInFlight) return;
+      if (payGuard.cashlinkInFlight) return;
       setOpen(false);
       const res = options.createCashlink() as unknown;
       if (res && typeof (res as PromiseLike<unknown>).then === 'function') {
-        cashlinkInFlight = true;
-        void Promise.resolve(res).finally(() => { cashlinkInFlight = false; });
+        payGuard.cashlinkInFlight = true;
+        void Promise.resolve(res).finally(() => { payGuard.cashlinkInFlight = false; });
       }
       return;
     }
-    if (!wallet?.createCashlink || cashlinkInFlight) return;
-    cashlinkInFlight = true;
+    if (!wallet?.createCashlink || payGuard.cashlinkInFlight) return;
+    payGuard.cashlinkInFlight = true;
     cashlinkErrorKey = null;
     cashlinkError.textContent = '';
     setOpen(false);
@@ -2821,29 +2866,13 @@ export function mountMiniWallet(
     }
     void p.then(
       () => {
-        cashlinkInFlight = false;
+        payGuard.cashlinkInFlight = false;
         balanceFetchedAt = 0;
       },
       (err) => {
-        cashlinkInFlight = false;
-        if (destroyed) return;
-        const outcome = sendErrorOutcome(err);
-        if (outcome.state === 'pending') {
-          const isRealPending = describeWalletError(err).kind === 'pending';
-          setOpen(true);
-          leaveStripViews();
-          showSendOutcome(isRealPending ? 'pending' : 'unconfirmed');
-          root.classList.remove('nq-cc-show-sendto');
-          root.classList.add('nq-cc-show-send');
-        } else if (outcome.state === 'failed') {
-          const f = describeSendFailure(err);
-          cashlinkErrorKey = f.hintKey ?? 'shell.sendFailed';
-          cashlinkError.textContent = i18n.t(cashlinkErrorKey);
-          setOpen(true);
-          leaveStripViews();
-          root.classList.remove('nq-cc-show-send');
-          root.classList.add('nq-cc-show-sendto');
-        }
+        payGuard.cashlinkInFlight = false;
+        if (destroyed) payGuard.heir?.cashlinkFailed(err);
+        else cashlinkFailed(err);
       },
     );
   }
@@ -2965,10 +2994,7 @@ export function mountMiniWallet(
   let deferredAccountChange = false;
   let sendStaleAccount = false;
   let sentCloseTimer: ReturnType<typeof setTimeout> | undefined;
-  // Recipients whose last payment has no known outcome, for this page. Only a
-  // payment that went out clears one: a cancelled or failed retry says nothing
-  // about the first payment.
-  const unconfirmedRecipients = new Set<string>();
+  const unconfirmedRecipients = payGuard.unconfirmed;
 
   // ---- step two: how much -------------------------------------------------
   viewHeader(viewSend, 'shell.setAmount', () => {
@@ -3256,6 +3282,7 @@ export function mountMiniWallet(
    *  the tick and auto-close; an `unconfirmed` outcome omits the tick and "Sent"
    *  and stays up until the person closes it. */
   function showSendOutcome(kind: 'sent' | 'pending' | 'unconfirmed'): void {
+    if (destroyed) return;
     if (kind === 'unconfirmed') {
       sendDoneTick.remove();
     } else if (!sendDoneTick.parentNode) {
@@ -3309,8 +3336,28 @@ export function mountMiniWallet(
     balanceFetchedAt = 0;
   }
 
+  /** The wallet answered: unlock the sheet, then act on an account switch that
+   *  waited for the answer. */
+  function endSend(keepSendOpen: boolean): void {
+    sendInFlight = false;
+    sendStartedAccount = null;
+    sendConfirm.textContent = i18n.t('shell.sendNim');
+    messageInput.value = '';
+    if (deferredAccountChange) {
+      deferredAccountChange = false;
+      const switched = sawOtherAccountWhileSending
+        || normAddress(wallet?.account?.address) !== sendStartedAddress;
+      sawOtherAccountWhileSending = false;
+      if (switched) {
+        if (!keepSendOpen) closeSend();
+        else if (!viewSend.classList.contains('nq-cc-sent')) sendStaleAccount = true;
+      }
+    }
+    validateSend();
+  }
+
   sendConfirm.addEventListener('click', async () => {
-    if (!wallet || sendInFlight) return; // language-only: the send view is never reachable
+    if (!wallet || sendInFlight || payGuard.sending) return; // language-only: the send view is never reachable
     const compact = compactRecipient();
     const spaced = compact.replace(/(.{4})(?=.)/g, '$1 ');
     const valueLuna = nimToLuna(amountNim());
@@ -3320,6 +3367,8 @@ export function mountMiniWallet(
       : null;
     const sender = senderAccount?.address ?? '';
     sendInFlight = true;
+    payGuard.sending = { account: senderAccount, recipient: spaced, amount: amountInput.value };
+    let settled: SendSettled = { kind: 'cancelled' };
     sendStartedAccount = senderAccount;
     sendStartedAddress = normAddress(sender);
     sawOtherAccountWhileSending = false;
@@ -3341,11 +3390,13 @@ export function mountMiniWallet(
       if (classifySendResult(result)) {
         forgetUnconfirmed();
         markSent(spaced, false, sender);
+        settled = { kind: 'sent' };
         keepSendOpen = true;
       } else {
         // An empty wallet answer (no result or no hash/serializedTx) may still
         // have broadcast: treat it as an unknown outcome, not a silent close.
         markUnconfirmed(compact);
+        settled = { kind: 'unconfirmed' };
         keepSendOpen = true;
       }
     } catch (err) {
@@ -3359,33 +3410,25 @@ export function mountMiniWallet(
         if (describeWalletError(err).kind === 'pending') {
           forgetUnconfirmed();
           markSent(spaced, true, sender);
+          settled = { kind: 'pending' };
         } else {
           markUnconfirmed(compact);
+          settled = { kind: 'unconfirmed' };
         }
         keepSendOpen = true;
       } else if (outcome.state === 'failed') {
         const f = describeSendFailure(err);
-        sendError.textContent = i18n.t(f.hintKey ?? 'shell.sendFailed');
+        const key = f.hintKey ?? 'shell.sendFailed';
+        sendError.textContent = i18n.t(key);
+        settled = { kind: 'failed', key };
         keepSendOpen = true;
       } else {
         sendError.textContent = '';
       }
     } finally {
-      sendInFlight = false;
-      sendStartedAccount = null;
-      sendConfirm.textContent = i18n.t('shell.sendNim');
-      messageInput.value = '';
-      if (deferredAccountChange) {
-        deferredAccountChange = false;
-        const switched = sawOtherAccountWhileSending
-          || normAddress(wallet.account?.address) !== sendStartedAddress;
-        sawOtherAccountWhileSending = false;
-        if (switched) {
-          if (!keepSendOpen) closeSend();
-          else if (!viewSend.classList.contains('nq-cc-sent')) sendStaleAccount = true;
-        }
-      }
-      validateSend();
+      payGuard.sending = null;
+      endSend(keepSendOpen);
+      if (destroyed) payGuard.heir?.sendSettled(settled);
     }
   });
 
@@ -3835,6 +3878,48 @@ export function mountMiniWallet(
     evmSection?.applyLang();
   });
 
+  // A payment the mount before this one started: show it, and stay locked
+  // until the wallet answers.
+  if (payGuard.sending) {
+    const open = payGuard.sending;
+    sendInFlight = true;
+    sendStartedAccount = open.account;
+    sendStartedAddress = normAddress(open.account?.address);
+    writeRecipient(open.recipient);
+    amountInput.value = open.amount;
+    sendConfirm.disabled = true;
+    sendConfirm.textContent = i18n.t('shell.sending');
+  }
+  const heir: NonNullable<PayGuard['heir']> = {
+    sendSettled(o) {
+      if (o.kind === 'failed') {
+        sendError.textContent = i18n.t(o.key);
+      } else if (o.kind === 'cancelled') {
+        sendError.textContent = '';
+      } else {
+        const watching = root.classList.contains('nq-cc-show-send');
+        // An unknown answer is always said, as it is for a cashlink. The other
+        // two only where the person is looking at the sheet.
+        if (o.kind === 'unconfirmed' && !watching) {
+          setOpen(true);
+          leaveStripViews();
+          root.classList.remove('nq-cc-show-sendto');
+          root.classList.add('nq-cc-show-send');
+        }
+        if (watching || o.kind === 'unconfirmed') showSendOutcome(o.kind);
+        else { balanceFetchedAt = 0; void refreshBalance(true); }
+        // Paid, or maybe paid: the fields must not be ready to pay again.
+        writeRecipient('');
+        amountInput.value = '';
+        fitAmount();
+        balanceFetchedAt = 0;
+      }
+      endSend(o.kind !== 'cancelled');
+    },
+    cashlinkFailed,
+  };
+  payGuard.heir = heir;
+
   return {
     el: root,
     get fiatTicker() { return hasFiat ? fiatTicker : null; },
@@ -3842,6 +3927,7 @@ export function mountMiniWallet(
     close: () => setOpen(false),
     destroy() {
       destroyed = true;
+      if (payGuard.heir === heir) payGuard.heir = null;
       window.clearTimeout(sentCloseTimer);
       sentCloseTimer = undefined;
       if (langCloseTimer !== undefined) { clearTimeout(langCloseTimer); langCloseTimer = undefined; }
