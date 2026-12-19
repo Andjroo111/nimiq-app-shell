@@ -531,6 +531,77 @@ describe('single wallet view', () => {
 });
 
 describe('safety and gating', () => {
+  test('a slow balance for an old asset address never lands on the new one, and a change inside a read does not loop', async () => {
+    let addr = BTC_A;
+    let fire = () => {};
+    let reads = 0;
+    let answerOld!: (n: bigint) => void;
+    const w: MenuWallet = {
+      id: 'x', name: 'X', icon: ICON('x'), coins: ['btc'], ready: true, account: { address: BTC_A },
+      connect: async () => null, disconnect() {}, onChange: (cb) => { fire = cb; return () => {}; },
+      assets: () => {
+        const at = addr;
+        return [{
+          ticker: 'BTC', network: 'Bitcoin', decimals: 8, address: at,
+          balance: () => {
+            reads += 1;
+            if (reads > 50) throw new Error('loop');
+            if (at === BTC_A) return new Promise<bigint>((ok) => { answerOld = ok; });
+            return Promise.resolve(200_000_000n).then((n) => { fire(); return n; });
+          },
+        }];
+      },
+    };
+    const { q, handle } = mount({ wallets: [w] });
+    handle.open();
+    q('[data-wallet-key="w:x"]')!.click();
+    await settle();
+    addr = BTC_B;
+    fire();
+    await settle();
+    answerOld(100_000_000n);
+    await settle();
+    expect(q('.nq-al-units')?.textContent).toStartWith('2');
+    expect(reads).toBeLessThan(10);
+  });
+
+  test('a late success after leaving and coming back does not move the view', async () => {
+    let done!: () => void;
+    const a = fakeMenuWallet({ id: 'a', connectImpl: () => new Promise<void>((ok) => { done = ok; }) });
+    const b = fakeMenuWallet({ id: 'b' });
+    const { q, handle } = mount({ wallets: [a, b] });
+    handle.open();
+    q('.nq-cc-wl-add')!.click();
+    q('[data-wallet-id="a"]')!.click();
+    a.setAccount({ address: BTC_A });
+    q('.nq-cc-view-wallets .nq-cc-back')!.click();
+    q('.nq-cc-wl-add')!.click();
+    done();
+    await settle();
+    expect(handle.el.classList.contains('nq-cc-show-wallets')).toBe(true);
+  });
+
+  test('Back lands on a wallet row when nothing is left to add', () => {
+    const a = fakeMenuWallet({ id: 'a', connectImpl: () => new Promise(() => {}) });
+    const { q, handle } = mount({ wallets: [a] });
+    handle.open();
+    q('.nq-cc-wl-add')!.click();
+    q('[data-wallet-id="a"]')!.click();
+    a.setAccount({ address: BTC_A });
+    q('.nq-cc-view-wallets .nq-cc-back')!.click();
+    expect(document.activeElement).toBe(q('.nq-cc-wl-on'));
+  });
+
+  test('a Nimiq account change relabels the Add row', async () => {
+    const a = fakeMenuWallet({ id: 'a' });
+    const { q, wallet, handle } = mount({ wallets: [a] });
+    handle.open();
+    expect(q('.nq-cc-wl-add-label')?.textContent).toBe('Other wallets');
+    (wallet as unknown as { set(x: Account | null): void }).set({ address: NQ, label: 'Me' } as Account);
+    await settle();
+    expect(q('.nq-cc-wl-add-label')?.textContent).toBe('Add a wallet');
+  });
+
   test('a connect that never answers does not lock the other wallets', async () => {
     const never = () => new Promise<never>(() => {});
     const a = fakeMenuWallet({ id: 'a', connectImpl: never });

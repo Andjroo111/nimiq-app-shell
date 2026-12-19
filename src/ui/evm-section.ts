@@ -94,7 +94,7 @@ export interface EvmSectionHandle {
   /** Stop waiting for a connect that has not answered, so every wallet can be
    *  tapped again. An account that still arrives shows as usual. */
   cancelConnect(): void;
-  /** Put focus on the Add row if present. */
+  /** Put focus on the Add row, or on the first wallet row when none is left to add. */
   focusAdd(): void;
   /** Put focus on a connected wallet's main-view row if present. */
   focusWallet(key: string): void;
@@ -275,6 +275,8 @@ export function mountEvmSection(parent: HTMLElement, options: EvmSectionOptions)
   const mintedOwner = new WeakMap<ShellAsset, string>();
   let openKey: string | null = null;
   let openAddr: string | null = null;
+  /** Asset addresses the open view was drawn with. */
+  let openAssets = '';
   let assetList: AssetListHandle | null = null;
 
   const connectedButtons = new Map<string, HTMLButtonElement>();
@@ -472,7 +474,11 @@ export function mountEvmSection(parent: HTMLElement, options: EvmSectionOptions)
     walletAddrEl.removeAttribute('title');
   }
 
+  const assetKey = (entry: ConnectedEntry): string =>
+    (entry.getAssets?.() ?? []).map((a) => `${a.ticker} ${a.network} ${a.address}`).join('\n');
+
   function renderWalletDetail(entry: ConnectedEntry): void {
+    openAssets = assetKey(entry);
     if (options.walletTitle) options.walletTitle.textContent = entry.name;
     walletAddrEl.textContent = shortEvmAddress(entry.address);
     walletAddrEl.title = entry.address;
@@ -523,8 +529,13 @@ export function mountEvmSection(parent: HTMLElement, options: EvmSectionOptions)
       if (refreshNow && isMenuOpen()) void assetList?.refresh(true);
     } else {
       if (options.walletTitle) options.walletTitle.textContent = entry.name;
-      // The account can stay while an asset's own address or balance moved.
-      if (refreshNow && isMenuOpen()) void assetList?.refresh(true);
+      // The account can stay while an asset's own address moved. A new list, so
+      // a balance still on its way for the old address cannot land on the new
+      // one. Otherwise a cached read: a host that reports a change from inside
+      // a balance read must not start the next read.
+      const moved = assetKey(entry) !== openAssets;
+      if (moved) { clearAssetView(); renderWalletDetail(entry); }
+      if (refreshNow && isMenuOpen()) void assetList?.refresh(moved);
     }
   }
 
@@ -671,9 +682,9 @@ export function mountEvmSection(parent: HTMLElement, options: EvmSectionOptions)
   }
 
   function cancelConnect(): void {
+    attempt += 1; // also when the account came first: its late answer moves nothing
     if (!busy) return;
     busy = null;
-    attempt += 1;
     render();
   }
 
@@ -722,7 +733,7 @@ export function mountEvmSection(parent: HTMLElement, options: EvmSectionOptions)
     openWallet,
     closeViews,
     cancelConnect,
-    focusAdd: () => { addBtn?.focus(); },
+    focusAdd: () => { (addBtn ?? connectedButtons.values().next().value)?.focus(); },
     focusWallet: (key) => { connectedButtons.get(key)?.focus(); },
     destroy() {
       destroyed = true;

@@ -24,6 +24,8 @@ export interface MenuWallet {
   connect(): Promise<unknown>;
   /** Local forget only. */
   disconnect(): void;
+  /** Call back when the account, an asset's address or `ready` changed. Not for
+   *  balances: the menu reads those itself. */
   onChange(cb: () => void): () => void;
   assets?(): readonly ShellAsset[];
 }
