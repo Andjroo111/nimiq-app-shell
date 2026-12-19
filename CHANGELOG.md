@@ -3,11 +3,13 @@
 Started at v0.35.0. Earlier releases are in the git log (`release:` commits) and in
 docs/NEXT-SESSION.md.
 
-## Unreleased
+## v0.42.0
 
 | Change | What it does for an app |
 |---|---|
 | App rows in the wallet menu (`menuRows`) | An app can put its own rows above Switch account, with a label, an optional icon and `onSelect`. They show only while connected, in Nimiq Pay too. Without the option nothing changes. |
+| No second payment by accident (#63) | After an unclear wallet answer (timeout, lost connection, closed window, empty answer) the payment stays locked in the send sheet, `payThenConfirm` and the menu's Cashlink, so a second tap sends nothing. A clear refusal or a cancel releases it. An unclear result shows "We could not confirm this payment. Check your history before sending again." instead of a tick. |
+| Details follow the account (#63) | After an account switch the name, address, QR code and balances change at once. A signature reports the address that really signed, worked out from the returned public key. Only the shell's own demo wallet counts as a demo. |
 | Dead mainnet fallback node dropped | `rpc.mainnet.nimiq.network` no longer exists, so a failed read now reports the real error from `rpc.nimiqwatch.com` sooner. There is no second mainnet node until a working one is chosen. |
 
 ## v0.41.0
