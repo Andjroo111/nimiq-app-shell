@@ -55,6 +55,7 @@ import { createNameResolver, isNameInput, type NameResolverOptions } from '../na
 import { mountNameLookup, NAME_LOOKUP_CSS } from './name-lookup';
 import { compactAddress, readRecents, rememberRecent, shortAddress } from './send-recents';
 import { createEvmWallet, type EvmWallet } from '../evm';
+import type { MenuWallet } from '../wallet/menu-wallet';
 import { EVM_SECTION_CSS, mountEvmSection, type EvmSectionHandle } from './evm-section';
 
 /** A NIM address: NQ + 2 check digits + 32 base32 chars. */
@@ -349,6 +350,11 @@ export interface CornerControlOptions {
    *
    *  Not rendered inside Nimiq Pay: that WebView has no browser wallet. */
   evm?: EvmWallet | true;
+  /** Additional non-Nimiq wallets (for example Bitcoin wallets) shown alongside
+   *  `evm` behind one "Add a wallet" / "Other wallets" row and brought out to
+   *  the main menu once connected. Drawn after `evm` wallets. Ignored in
+   *  identity mode and inside Nimiq Pay, exactly like `evm`. */
+  wallets?: readonly MenuWallet[];
   /** "Open in Nimiq Pay" deeplink URL (standalone web only). Hidden when
    *  absent. Pass a function for URLs that depend on late state (e.g. an auth
    *  token that must ride along) — it is called at click time. */
@@ -1699,6 +1705,10 @@ export function mountMiniWallet(
   const evm: EvmWallet | null = !options.evm || identity || wallet?.mode === 'miniapp'
     ? null
     : options.evm === true ? createEvmWallet({ network: options.network }) : options.evm;
+  const extraWallets: readonly MenuWallet[] = identity || wallet?.mode === 'miniapp'
+    ? []
+    : (options.wallets ?? []);
+  const hasOtherWallets = !!evm || extraWallets.length > 0;
 
   let fiatTicker = options.fiat?.default ?? 'USD';
   try {
@@ -1835,6 +1845,8 @@ export function mountMiniWallet(
   const viewSendTo = el('div', 'nq-cc-view-sendto', menu);
   const viewLang = el('div', 'nq-cc-view-lang', menu);
   const viewMore = el('div', 'nq-cc-view-more', menu);
+  const viewWallets = hasOtherWallets ? el('div', 'nq-cc-view-wallets', menu) : null;
+  const viewWallet = hasOtherWallets ? el('div', 'nq-cc-view-wallet', menu) : null;
   const viewMain = el('div', 'nq-cc-view-main', menu);
   // An identity has no address, so none of the views built around one are on
   // the page: they are still built (the code below wires them) but detached,
@@ -1868,7 +1880,7 @@ export function mountMiniWallet(
     btn.setAttribute('aria-label', i18n.t('shell.back'));
     btn.insertAdjacentHTML('beforeend', ARROW_BACK);
     const title = el('span', 'nq-cc-view-title', head);
-    tNode(title, titleKey);
+    if (titleKey) tNode(title, titleKey);
     btn.addEventListener('click', onBack);
     // The i18n subscription retranslates tNode content, but an aria-label is an
     // attribute and is not one of those nodes.
@@ -1906,8 +1918,6 @@ export function mountMiniWallet(
 
   // ---- signed-out section (hub only) ---------------------------------------
   const signedOut = el('div', 'nq-cc-section nq-cc-when-out nq-cc-when-hub', viewMain);
-  // With a second wallet section below, this one says which wallet it is.
-  if (evm) el('p', 'nq-cc-evm-label', signedOut).textContent = 'Nimiq';
   const connectBtn = el('button', 'nq-cc-connect', signedOut);
   connectBtn.type = 'button';
   tNode(connectBtn, 'shell.connectWallet');
@@ -2082,28 +2092,79 @@ export function mountMiniWallet(
   //
   // `createCashlink` is unchanged as an option, so no app has to edit anything.
 
-  // ---- other chains (EVM browser wallets) ----------------------------------
+  // ---- other wallets (EVM browser wallets + MenuWallets) -------------------
   // Under the Nimiq connect when signed out, under the wallet block when
-  // connected. No nq-cc-when-* gate: the EVM account is not the Nimiq one, so
-  // it shows either way.
+  // connected. No nq-cc-when-* gate: these accounts are unrelated to Nimiq.
   let evmSection: EvmSectionHandle | null = null;
-  if (evm) {
+  let walletsBack: HTMLButtonElement | null = null;
+  let walletBack: HTMLButtonElement | null = null;
+  function openWallets(): void {
+    root.classList.add('nq-cc-show-wallets');
+    walletsBack?.focus();
+  }
+  function closeWallets(returnFocus = true): void {
+    root.classList.remove('nq-cc-show-wallets');
+    if (returnFocus) evmSection?.focusAdd();
+  }
+  function openWalletView(): void {
+    root.classList.add('nq-cc-show-wallet');
+    walletBack?.focus();
+  }
+  function closeWallet(returnFocus = true): void {
+    const prior = evmSection?.openWalletKey() ?? null;
+    root.classList.remove('nq-cc-show-wallet');
+    evmSection?.closeViews();
+    if (returnFocus && prior) evmSection?.focusWallet(prior);
+  }
+  if (hasOtherWallets && viewWallets && viewWallet) {
+    viewHeader(viewWallets, 'shell.addWallet', () => closeWallets(true));
+    walletsBack = viewWallets.querySelector('.nq-cc-back') as HTMLButtonElement;
+    const walletsBody = el('div', 'nq-cc-section', viewWallets);
+
+    const walletTitle = viewHeader(viewWallet, '', () => closeWallet(true));
+    walletBack = viewWallet.querySelector('.nq-cc-back') as HTMLButtonElement;
+    const walletBody = el('div', 'nq-cc-section', viewWallet);
+
+    const evmDivider = el('div', 'nq-cc-divider', viewMain);
     evmSection = mountEvmSection(viewMain, {
       evm,
+      wallets: extraWallets,
       i18n,
       glyph: WALLET_ICON,
       ...styleOpts,
+      walletsHost: walletsBody,
+      walletHost: walletBody,
+      walletTitle,
+      hasNimiqAccount: () => !!wallet?.account,
+      isMenuOpen: () => menu.hidden === false,
+      onOpenAdd: openWallets,
+      onOpenWallet: openWalletView,
+      onCloseWallet: (reason) => {
+        root.classList.remove('nq-cc-show-wallet');
+        if (reason === 'disconnect' && menu.hidden === false) evmSection?.focusAdd();
+      },
+      onConnected: (key) => {
+        if (menu.hidden !== false) return;
+        if (!root.classList.contains('nq-cc-show-wallets')) return;
+        root.classList.remove('nq-cc-show-wallets');
+        evmSection?.focusWallet(key);
+      },
+      onVisibilityChange: (visible) => {
+        evmDivider.hidden = !visible;
+      },
       onReceive: showReceive ? (asset) => openReceive(asset) : undefined,
-      // A receive view left open on the EVM address is now showing an address
-      // that is no longer connected.
-      onAccountChange: () => {
-        if (receiveAsset && evmSection?.owns(receiveAsset)) dropReceive();
+      // A receive view left open on a wallet whose account changed or left is
+      // now showing an address that is no longer connected.
+      onAccountChange: (key) => {
+        if (receiveAsset && evmSection?.owns(receiveAsset, key)) dropReceive();
       },
     });
-    el('div', 'nq-cc-divider', viewMain);
+    // Put the divider right after the wallet section.
+    viewMain.appendChild(evmDivider);
+    evmDivider.hidden = !evmSection.hasContent();
     // Silent: eth_accounts never prompts. A visitor who connected before sees
     // their account without tapping anything.
-    void evm.restore();
+    if (evm) void evm.restore();
   }
 
   // ---- icon strip (bottom of main view) -------------------------------------
@@ -2447,10 +2508,12 @@ export function mountMiniWallet(
     moreFooter.hidden = !disconnectVisible;
   }
 
-  /** Close Language and More without moving focus. */
+  /** Close Language, More, and wallet sub-views without moving focus. */
   function leaveStripViews(): void {
     closeLang(false);
     closeMore(false);
+    closeWallets(false);
+    closeWallet(false);
   }
 
   /** With Language as the only thing in the menu, show the languages at once.
@@ -2458,7 +2521,7 @@ export function mountMiniWallet(
    *  other-chain wallets and the Testnet badge keep the main view too. Also run
    *  on an account change, which can add or remove the More cell while open. */
   function syncLanguageOnly(): void {
-    const only = root.dataset.mode === 'miniapp' && !evm && options.network !== 'test'
+    const only = root.dataset.mode === 'miniapp' && !evmSection?.hasContent() && options.network !== 'test'
       && !darkCell && !reportCell && moreCell.hidden;
     if (only) openLang(true);
     else if (langBack.hidden) { closeLang(false); langBack.hidden = false; }
@@ -3381,6 +3444,10 @@ export function mountMiniWallet(
     // rows open this view while the Nimiq wallet is signed out.
     const address = asset?.address ?? account?.address;
     if (!address) return;
+    // Opening receive from a wallet view hides that view so Back lands on main.
+    root.classList.remove('nq-cc-show-wallets');
+    root.classList.remove('nq-cc-show-wallet');
+    evmSection?.closeViews();
     root.classList.add('nq-cc-show-receive');
 
     const compact = address.replace(/\s+/g, '');
@@ -3608,6 +3675,9 @@ export function mountMiniWallet(
       root.classList.remove('nq-cc-show-send');
       root.classList.remove('nq-cc-show-lang');
       root.classList.remove('nq-cc-show-more');
+      root.classList.remove('nq-cc-show-wallets');
+      root.classList.remove('nq-cc-show-wallet');
+      evmSection?.closeViews();
       window.removeEventListener('resize', clampMenu);
       document.removeEventListener('click', onDocClick, true);
       document.removeEventListener('keydown', onKeydown);
@@ -3723,6 +3793,7 @@ export function mountMiniWallet(
     }
     renderFace();
     syncMore();
+    evmSection?.applyLang();
     if (!menu.hidden) syncLanguageOnly();
     if (wallet.account) { renderWalletBlock(); void refreshBalance(true); }
     else { balanceStack.hidden = true; balanceStaked.hidden = true; }

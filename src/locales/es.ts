@@ -144,9 +144,11 @@ export default {
   'shell.message': 'Mensaje',
   'shell.blockExplorer': 'Explorador de bloques',
   'shell.stakingContract': 'Contrato de staking',
-  // other chains (the mini wallet's EVM section)
-  'shell.evmOtherChains': 'Otras redes',
-  'shell.evmSub': 'USDC y USDT en {network}',
+  // other wallets (the mini wallet's non-Nimiq wallet rows and views)
+  'shell.addWallet': 'Añadir cartera',
+  'shell.otherWallets': 'Otras carteras',
+  'shell.walletOpenInApp': 'Abre esta página en la app de {name}',
+  'shell.walletInstall': 'Instala {name} y recarga',
   'shell.evmConnect': 'Conectar',
   'shell.evmSoon': 'Pronto',
   'shell.evmInstall': 'Instala MetaMask y recarga',

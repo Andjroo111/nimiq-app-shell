@@ -148,9 +148,11 @@ export default {
   "shell.message": "Mesaj",
   "shell.blockExplorer": "Blok gezgini",
   "shell.stakingContract": "Staking sözleşmesi",
-  // other chains (the mini wallet's EVM section)
-  'shell.evmOtherChains': 'Diğer zincirler',
-  'shell.evmSub': '{network} üzerinde USDC ve USDT',
+  // other wallets (the mini wallet's non-Nimiq wallet rows and views)
+  'shell.addWallet': 'Cüzdan ekle',
+  'shell.otherWallets': 'Diğer cüzdanlar',
+  'shell.walletOpenInApp': 'Bu sayfayı {name} uygulamasında aç',
+  'shell.walletInstall': '{name} yükle, sonra yenile',
   'shell.evmConnect': 'Bağlan',
   'shell.evmSoon': 'Yakında',
   'shell.evmInstall': 'MetaMask yükle, sonra yenile',

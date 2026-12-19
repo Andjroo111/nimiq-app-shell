@@ -294,6 +294,7 @@ export {
   type EvmSectionOptions,
   type EvmSectionHandle,
 } from './ui/evm-section';
+export type { MenuWallet, MenuWalletCoin } from './wallet/menu-wallet';
 // The corner's Report a bug row wires itself from `reportBug`; these are for
 // hosts that want the sheet from their own entry point, or the validator alone.
 export {

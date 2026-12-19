@@ -100,8 +100,9 @@ async function mountEvmConnected(opts: Partial<CornerControlOptions>) {
   const handle = mountMiniWallet(host, { wallet: wallet(), i18n, evm, reportBug: false, balance: false, ...opts });
   await new Promise((r) => setTimeout(r, 40));
   expect(evm.account?.address).toBe(EVM_ADDR);
-  expect(host.querySelector('.nq-cc-evm-assets .nq-al')).not.toBeNull();
   handle.open();
+  (host.querySelector('.nq-cc-wl-on') as HTMLElement).click();
+  expect(host.querySelector('.nq-cc-evm-assets .nq-al')).not.toBeNull();
   return { host, handle };
 }
 
@@ -172,7 +173,7 @@ describe('MINI_WALLET_CSS', () => {
       '.nq-sheet-close {', // shared popup frame close button
       '.nq-fb-field {', // report-bug sheet
       '.nq-rate-stars {', // rate-app sheet
-      '.nq-cc-evm-label', // evm-section
+      '.nq-cc-evm-row', // evm-section
       '.nq-cc-view-history', // history-view
       '.nq-cc-addr-is-name', // name-lookup
       '.nq-flag-hex {', // flag-hex (was a style attribute)

@@ -1,5 +1,5 @@
-// The mini wallet's "Other chains" section, through the real mount.
-import { describe, expect, test } from 'bun:test';
+// The mini wallet's EVM browser wallets, through the real mount.
+import { afterEach, describe, expect, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import { mountMiniWallet } from './corner-control';
 import { mountEvmSection } from './evm-section';
@@ -14,14 +14,26 @@ const ICON = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%
 const word = (n: bigint): string => `0x${n.toString(16).padStart(64, '0')}`;
 const settle = (ms = 40) => new Promise((r) => setTimeout(r, ms));
 
+const DOM_KEYS = ['window', 'document', 'HTMLElement', 'navigator', 'localStorage', 'getComputedStyle', 'Event'] as const;
+let savedGlobals: Record<string, unknown> | null = null;
+
 function dom(): Window {
   const w = new Window();
-  for (const key of ['document', 'HTMLElement', 'navigator', 'localStorage', 'getComputedStyle']) {
-    (globalThis as unknown as Record<string, unknown>)[key] =
-      (w as unknown as Record<string, unknown>)[key];
+  if (!savedGlobals) {
+    savedGlobals = {};
+    for (const key of DOM_KEYS) savedGlobals[key] = (globalThis as Record<string, unknown>)[key];
+  }
+  for (const key of DOM_KEYS) {
+    (globalThis as Record<string, unknown>)[key] = (w as unknown as Record<string, unknown>)[key];
   }
   return w;
 }
+
+afterEach(() => {
+  if (!savedGlobals) return;
+  for (const key of DOM_KEYS) (globalThis as Record<string, unknown>)[key] = savedGlobals[key];
+  savedGlobals = null;
+});
 
 function nimWallet(connected: boolean, mode: 'hub' | 'miniapp' = 'hub'): Wallet {
   return {
@@ -75,7 +87,7 @@ function setup(opts: { nim?: boolean; announced?: Scripted | null; planned?: [] 
   const host = w.document.createElement('div') as unknown as HTMLElement;
   const handle = mountMiniWallet(host, { wallet: nimWallet(!!opts.nim), i18n, evm, balance: false, reportBug: false });
   const q = (sel: string) => host.querySelector(sel) as HTMLElement | null;
-  const all = (sel: string) => [...host.querySelectorAll(sel)] as HTMLElement[];
+  const all = (sel: string) => Array.from(host.querySelectorAll(sel)) as HTMLElement[];
   return { w, i18n, evm, host, handle, q, all };
 }
 
@@ -93,12 +105,14 @@ describe('the mini wallet without the evm option', () => {
     expect(plain.querySelector('.nq-cc-evm-label')).toBeNull();
     expect(plain.innerHTML).not.toContain('nq-cc-evm');
     expect(plain.textContent).not.toContain('Other chains');
+    expect(plain.textContent).not.toContain('Other wallets');
 
-    // The option adds exactly: the "Nimiq" label, the section, one divider.
+    // The option adds exactly: the section and one divider (no Nimiq label or heading).
     const withEvm = mount(createEvmWallet({ win: w as unknown as globalThis.Window }));
     const count = (host: HTMLElement, sel: string) => host.querySelectorAll(sel).length;
+    expect(withEvm.querySelector('.nq-cc-evm-label')).toBeNull();
     expect(count(withEvm, '.nq-cc-view-main > *') - count(plain, '.nq-cc-view-main > *')).toBe(2);
-    expect(count(withEvm, '.nq-cc-divider') - count(plain, '.nq-cc-divider')).toBe(1);
+    expect(count(withEvm, '.nq-cc-view-main .nq-cc-divider') - count(plain, '.nq-cc-view-main .nq-cc-divider')).toBe(1);
   });
 
   test('inside Nimiq Pay the option renders nothing: that WebView has no browser wallet', () => {
@@ -114,16 +128,30 @@ describe('the mini wallet without the evm option', () => {
 });
 
 describe('signed out of EVM', () => {
-  test('a MetaMask row with the wallet own icon, under the Nimiq connect, then the Soon rows', () => {
-    const { q, all, host } = setup({ announced: provider() });
-    expect(q('.nq-cc-evm .nq-cc-evm-label')?.textContent).toBe('Other chains');
-    expect(q('.nq-cc-when-out .nq-cc-evm-label')?.textContent).toBe('Nimiq');
+  test('one row on main view, and opening it shows MetaMask with its own icon and coin marks, then Soon rows', () => {
+    const { q, all, host, handle } = setup({ announced: provider() });
+    handle.open();
+    // No "Other chains" heading and no "Nimiq" label.
+    expect(q('.nq-cc-evm-label')).toBeNull();
+    expect(q('.nq-cc-wl-add-label')?.textContent).toBe('Other wallets');
+    expect(q('.nq-cc-wl-stack img')?.getAttribute('src')).toBe(ICON);
+
+    // In the main view between the Nimiq connect and the icon strip.
+    const kids = Array.from(host.querySelector('.nq-cc-view-main')!.children);
+    const at = (sel: string) => kids.findIndex((k) => k.matches(sel));
+    expect(at('.nq-cc-evm')).toBeGreaterThan(at('.nq-cc-when-out'));
+    expect(at('.nq-cc-evm')).toBeLessThan(at('.nq-cc-strip'));
+    expect(all('.nq-al-row')).toHaveLength(0);
+
+    // Open Add a wallet view.
+    q('.nq-cc-wl-add')!.click();
+    expect(q('.nq-cc')?.classList.contains('nq-cc-show-wallets')).toBe(true);
 
     const rows = all('.nq-cc-evm-wallets .nq-cc-evm-row');
     expect(rows).toHaveLength(1);
     expect(rows[0]!.tagName).toBe('BUTTON');
     expect(rows[0]!.querySelector('.nq-cc-evm-name')?.textContent).toBe('MetaMask');
-    expect(rows[0]!.querySelector('.nq-cc-evm-sub')?.textContent).toBe('USDC and USDT on Polygon');
+    expect(rows[0]!.querySelectorAll('.nq-cc-wl-coins svg')).toHaveLength(2);
     expect(rows[0]!.querySelector('.nq-cc-evm-pill')?.textContent).toBe('Connect');
     expect(rows[0]!.querySelector('img')?.getAttribute('src')).toBe(ICON);
 
@@ -133,19 +161,14 @@ describe('signed out of EVM', () => {
     expect(soon.map((r) => r.querySelector('.nq-cc-evm-name')?.textContent)).toEqual(['WalletConnect', 'Ledger']);
     expect(soon.map((r) => r.querySelector('.nq-cc-evm-pill')?.textContent)).toEqual(['Soon', 'Soon']);
     expect(soon.every((r) => r.querySelector('img') === null)).toBe(true);
-
-    // In the menu between the Nimiq connect and the icon strip.
-    const kids = [...host.querySelector('.nq-cc-view-main')!.children];
-    const at = (sel: string) => kids.findIndex((k) => k.matches(sel));
-    expect(at('.nq-cc-evm')).toBeGreaterThan(at('.nq-cc-when-out'));
-    expect(at('.nq-cc-evm')).toBeLessThan(at('.nq-cc-strip'));
-    expect(all('.nq-al-row')).toHaveLength(0);
   });
 
   test('every announced wallet gets a row by its own name, MetaMask first', () => {
-    const { w, all } = setup({ planned: [] });
+    const { w, all, q, handle } = setup({ planned: [] });
     announce(w, provider(), 'io.rabby', 'Rabby');
     announce(w, provider());
+    handle.open();
+    q('.nq-cc-wl-add')!.click();
     expect(all('.nq-cc-evm-wallets .nq-cc-evm-name').map((n) => n.textContent)).toEqual(['MetaMask', 'Rabby']);
   });
 
@@ -154,10 +177,12 @@ describe('signed out of EVM', () => {
     (w as unknown as { ethereum: Eip1193Provider }).ethereum = provider();
     const i18n = createI18n({ locales: mergeLocales(shellLocales), fallback: 'en', initial: 'en' });
     const host = w.document.createElement('div') as unknown as HTMLElement;
-    mountMiniWallet(host, {
+    const handle = mountMiniWallet(host, {
       wallet: nimWallet(false), i18n, balance: false, reportBug: false,
       evm: createEvmWallet({ win: w as unknown as globalThis.Window, planned: [] }),
     });
+    handle.open();
+    (host.querySelector('.nq-cc-wl-add') as HTMLElement).click();
     const row = host.querySelector('.nq-cc-evm-wallets .nq-cc-evm-row')!;
     expect(row.querySelector('.nq-cc-evm-name')?.textContent).toBe('Browser wallet');
     expect(row.querySelector('img')).toBeNull();
@@ -165,7 +190,9 @@ describe('signed out of EVM', () => {
   });
 
   test('no wallet on desktop: the row says to install MetaMask', () => {
-    const { q } = setup({ planned: [] });
+    const { q, handle } = setup({ planned: [] });
+    handle.open();
+    q('.nq-cc-wl-add')!.click();
     const row = q('.nq-cc-evm-wallets .nq-cc-evm-row')!;
     expect(row.querySelector('.nq-cc-evm-name')?.textContent).toBe('MetaMask');
     row.click();
@@ -192,7 +219,9 @@ describe('signed out of EVM', () => {
 
   test('closing the wallet prompt (4001) says Cancelled, without the error colour', async () => {
     const p = provider({ eth_requestAccounts: () => { throw Object.assign(new Error('no'), { code: 4001 }); } });
-    const { q, evm } = setup({ announced: p });
+    const { q, evm, handle } = setup({ announced: p });
+    handle.open();
+    q('.nq-cc-wl-add')!.click();
     q('.nq-cc-evm-wallets .nq-cc-evm-row')!.click();
     await settle();
     const sub = q('.nq-cc-evm-wallets .nq-cc-evm-sub')!;
@@ -204,7 +233,9 @@ describe('signed out of EVM', () => {
 
   test('any other failure says Could not connect, in the error colour', async () => {
     const p = provider({ eth_requestAccounts: () => { throw new Error('extension crashed'); } });
-    const { q } = setup({ announced: p });
+    const { q, handle } = setup({ announced: p });
+    handle.open();
+    q('.nq-cc-wl-add')!.click();
     q('.nq-cc-evm-wallets .nq-cc-evm-row')!.click();
     await settle();
     const sub = q('.nq-cc-evm-wallets .nq-cc-evm-sub')!;
@@ -215,18 +246,37 @@ describe('signed out of EVM', () => {
 
 describe('connected to EVM', () => {
   for (const nim of [false, true]) {
-    test(`short address, USDC and USDT balances, Disconnect (Nimiq ${nim ? 'connected' : 'signed out'})`, async () => {
-      const { q, all, evm } = setup({ announced: provider(), nim });
+    test(`connected row on main view, detail view with USDC/USDT balances and Disconnect (Nimiq ${nim ? 'connected' : 'signed out'})`, async () => {
+      const { q, all, evm, handle } = setup({ announced: provider(), nim });
+      handle.open();
+      q('.nq-cc-wl-add')!.click();
       q('.nq-cc-evm-wallets .nq-cc-evm-row')!.click();
       await settle();
 
       expect(evm.account?.address).toBe(ADDR);
-      const row = q('.nq-cc-evm-wallets .nq-cc-evm-row')!;
-      expect(row.tagName).toBe('DIV');
-      expect(row.querySelector('.nq-cc-evm-name')?.textContent).toBe('MetaMask');
-      expect(row.querySelector('.nq-cc-evm-addr')?.textContent).toBe('0x71C7…976F');
-      expect(row.querySelector('.nq-cc-evm-addr')?.getAttribute('title')).toBe(ADDR);
-      expect(row.querySelector('img')?.getAttribute('src')).toBe(ICON);
+      // Back on the main view after connect.
+      expect(q('.nq-cc')?.classList.contains('nq-cc-show-wallets')).toBe(false);
+
+      const mainRow = q('.nq-cc-wl-on')!;
+      expect(mainRow.tagName).toBe('BUTTON');
+      expect(mainRow.querySelector('.nq-cc-evm-name')?.textContent).toBe('MetaMask');
+      expect(mainRow.querySelector('.nq-cc-evm-addr')?.textContent).toBe('0x71C7…976F');
+      expect(mainRow.querySelector('.nq-cc-evm-addr')?.getAttribute('title')).toBe(ADDR);
+      expect(mainRow.querySelector('img')?.getAttribute('src')).toBe(ICON);
+      expect(mainRow.querySelectorAll('.nq-cc-wl-coins svg')).toHaveLength(2);
+
+      // The Add row says "Add a wallet" while connected; opening it shows only Soon rows.
+      expect(q('.nq-cc-wl-add-label')?.textContent).toBe('Add a wallet');
+      expect(all('.nq-cc-evm-wallets button.nq-cc-evm-row')).toHaveLength(0);
+      expect(all('.nq-cc-evm-planned .nq-cc-evm-row')).toHaveLength(2);
+
+      // Open MetaMask wallet view.
+      mainRow.click();
+      await settle();
+      expect(q('.nq-cc')?.classList.contains('nq-cc-show-wallet')).toBe(true);
+      expect(q('.nq-cc-view-wallet .nq-cc-view-title')?.textContent).toBe('MetaMask');
+      expect(q('.nq-cc-wl-big')?.textContent).toBe('0x71C7…976F');
+      expect(q('.nq-cc-wl-big')?.getAttribute('title')).toBe(ADDR);
       expect(q('.nq-cc-evm-disconnect')?.textContent).toBe('Disconnect');
 
       const rows = all('.nq-cc-evm-assets .nq-al-row');
@@ -234,16 +284,17 @@ describe('connected to EVM', () => {
       expect(rows.map((r) => r.querySelector('.nq-al-name')?.textContent))
         .toEqual(['USD Coin · Polygon', 'Tether USD · Polygon']);
       expect(rows.map((r) => r.querySelector('.nq-al-units')?.textContent)).toEqual(['402.11', '402.11']);
-      // The Soon rows stay; the other connect rows are gone.
-      expect(all('.nq-cc-evm-planned .nq-cc-evm-row')).toHaveLength(2);
-      expect(all('button.nq-cc-evm-row')).toHaveLength(0);
     });
   }
 
   test('a balance past 2^53 smallest units is shown exactly', async () => {
     const units = 2n ** 53n + 1n; // the first integer a Number cannot hold
-    const { q, all } = setup({ announced: provider({ eth_call: () => word(units) }) });
+    const { q, all, handle } = setup({ announced: provider({ eth_call: () => word(units) }) });
+    handle.open();
+    q('.nq-cc-wl-add')!.click();
     q('.nq-cc-evm-wallets .nq-cc-evm-row')!.click();
+    await settle();
+    q('.nq-cc-wl-on')!.click();
     await settle();
     const shown = all('.nq-cc-evm-assets .nq-al-units')[0]!.textContent!.replace(/\s/g, '');
     const digits = units.toString();
@@ -253,27 +304,38 @@ describe('connected to EVM', () => {
   test('a wallet on the wrong chain keeps the dash instead of another chain balance', async () => {
     // Restored (no prompt, so no chain switch) while the wallet sits on Ethereum.
     const p = provider({ eth_accounts: () => [ADDR], eth_chainId: () => '0x1' });
-    const { all, evm } = setup({ announced: p });
+    const { q, all, evm, handle } = setup({ announced: p });
     await settle();
     expect(evm.account?.address).toBe(ADDR);
+    handle.open();
+    q('.nq-cc-wl-on')!.click();
+    await settle();
     expect(all('.nq-cc-evm-assets .nq-al-units').map((u) => u.textContent)).toEqual(['—', '—']);
     expect(p.calls).not.toContain('eth_call');
   });
 
-  test('a returning visitor is restored silently at mount, with no prompt', async () => {
+  test('a returning visitor is restored silently at mount, with no prompt and no balance read', async () => {
     const p = provider({ eth_accounts: () => [ADDR] });
-    const { q } = setup({ announced: p });
+    const { q, handle } = setup({ announced: p });
     await settle();
-    expect(q('.nq-cc-evm-addr')?.textContent).toBe('0x71C7…976F');
     expect(p.calls).not.toContain('eth_requestAccounts');
+    expect(p.calls).not.toContain('eth_call');
+    handle.open();
+    expect(q('.nq-cc-evm-addr')?.textContent).toBe('0x71C7…976F');
+    expect(p.calls).not.toContain('eth_call');
   });
 
   test('tapping USDC opens receive for THAT address with the Polygon warning, Nimiq signed out', async () => {
-    const { q, all, host } = setup({ announced: provider() });
+    const { q, all, host, handle } = setup({ announced: provider() });
+    handle.open();
+    q('.nq-cc-wl-add')!.click();
     q('.nq-cc-evm-wallets .nq-cc-evm-row')!.click();
+    await settle();
+    q('.nq-cc-wl-on')!.click();
     await settle();
     all('.nq-cc-evm-assets .nq-al-row')[0]!.click();
     await settle();
+    expect(q('.nq-cc')?.classList.contains('nq-cc-show-wallet')).toBe(false);
     expect(q('.nq-cc')?.classList.contains('nq-cc-show-receive')).toBe(true);
     expect(q('.nq-cc-address')?.textContent).toBe(ADDR);
     expect(q('.nq-cc-view-receive .nq-cc-view-title')?.textContent).toBe('Receive USDC');
@@ -285,44 +347,66 @@ describe('connected to EVM', () => {
     expect((q('.nq-cc-request-open') as HTMLElement).hidden).toBe(true);
   });
 
-  test('Disconnect returns to the connect row and closes an open EVM receive view', async () => {
-    const { q, all, evm } = setup({ announced: provider() });
+  test('Disconnect returns to the main view and closes an open EVM receive view', async () => {
+    const { q, all, evm, handle } = setup({ announced: provider() });
+    handle.open();
+    q('.nq-cc-wl-add')!.click();
     q('.nq-cc-evm-wallets .nq-cc-evm-row')!.click();
     await settle();
-    all('.nq-cc-evm-assets .nq-al-row')[1]!.click();
+    q('.nq-cc-wl-on')!.click();
     await settle();
     q('.nq-cc-evm-disconnect')!.click();
     await settle();
     expect(evm.account).toBeNull();
+    expect(q('.nq-cc')?.classList.contains('nq-cc-show-wallet')).toBe(false);
+    expect(q('.nq-cc-wl-add-label')?.textContent).toBe('Other wallets');
+
+    // Also test closing an open EVM receive view on external disconnect.
+    q('.nq-cc-wl-add')!.click();
+    q('.nq-cc-evm-wallets .nq-cc-evm-row')!.click();
+    await settle();
+    q('.nq-cc-wl-on')!.click();
+    await settle();
+    all('.nq-cc-evm-assets .nq-al-row')[1]!.click();
+    await settle();
+    evm.disconnect();
+    await settle();
     expect(q('.nq-cc')?.classList.contains('nq-cc-show-receive')).toBe(false);
     expect(q('.nq-cc-address')?.textContent).toBe('');
-    expect(all('.nq-cc-evm-assets .nq-al-row')).toHaveLength(0);
-    expect(q('button.nq-cc-evm-row .nq-cc-evm-pill')?.textContent).toBe('Connect');
   });
 
   test('switching account inside the wallet repaints the address and re-reads', async () => {
     const p = provider();
-    const { q } = setup({ announced: p });
+    const { q, handle } = setup({ announced: p });
+    handle.open();
+    q('.nq-cc-wl-add')!.click();
     q('.nq-cc-evm-wallets .nq-cc-evm-row')!.click();
+    await settle();
+    q('.nq-cc-wl-on')!.click();
     await settle();
     const reads = p.calls.filter((c) => c === 'eth_call').length;
     p.emit('accountsChanged', ['0x000000000000000000000000000000000000dEaD']);
     await settle();
     expect(q('.nq-cc-evm-addr')?.textContent).toBe('0x0000…dEaD');
+    expect(q('.nq-cc-wl-big')?.textContent).toBe('0x0000…dEaD');
     expect(p.calls.filter((c) => c === 'eth_call').length).toBe(reads + 2);
   });
 
   test('a language switch restates every string in the section', async () => {
-    const { q, i18n } = setup({ announced: provider() });
+    const { q, i18n, handle } = setup({ announced: provider() });
+    handle.open();
     i18n.setLanguage('de');
     await settle();
-    expect(q('.nq-cc-evm .nq-cc-evm-label')?.textContent).toBe('Andere Chains');
-    expect(q('button.nq-cc-evm-row .nq-cc-evm-sub')?.textContent).toBe('USDC und USDT auf Polygon');
+    expect(q('.nq-cc-wl-add-label')?.textContent).toBe('Andere Wallets');
+    q('.nq-cc-wl-add')!.click();
+    expect(q('.nq-cc-view-wallets .nq-cc-view-title')?.textContent).toBe('Wallet hinzufügen');
     expect(q('.nq-cc-evm-planned .nq-cc-evm-pill')?.textContent).toBe('Bald');
   });
 
   test('destroying the mini wallet leaves a host-owned EVM wallet connected', async () => {
     const { q, evm, handle, w } = setup({ announced: provider() });
+    handle.open();
+    q('.nq-cc-wl-add')!.click();
     q('.nq-cc-evm-wallets .nq-cc-evm-row')!.click();
     await settle();
     // destroy() closes the menu, which touches window; lent for this call only
@@ -339,9 +423,11 @@ describe('connected to EVM', () => {
 
 describe('the section strings', () => {
   test('exist, translated, in every shipped locale', () => {
-    const keys = ['shell.evmOtherChains', 'shell.evmSub', 'shell.evmConnect', 'shell.evmSoon',
-      'shell.evmInstall', 'shell.evmCancelled', 'shell.evmFailed', 'shell.evmBrowserWallet',
-      'shell.evmAnyMobile', 'shell.evmLedgerSub'];
+    const keys = [
+      'shell.addWallet', 'shell.otherWallets', 'shell.walletOpenInApp', 'shell.walletInstall',
+      'shell.evmConnect', 'shell.evmSoon', 'shell.evmInstall', 'shell.evmCancelled',
+      'shell.evmFailed', 'shell.evmBrowserWallet', 'shell.evmAnyMobile', 'shell.evmLedgerSub',
+    ];
     const en = shellLocales.en as Record<string, string>;
     for (const [locale, messages] of Object.entries(shellLocales)) {
       for (const key of keys) {
@@ -351,7 +437,8 @@ describe('the section strings', () => {
         // Nimiq copy rule: no em or en dashes.
         expect(value, `${locale}:${key}`).not.toMatch(/[–—]/);
       }
-      expect((messages as Record<string, string>)['shell.evmSub']).toContain('{network}');
+      expect((messages as Record<string, string>)['shell.walletOpenInApp']).toContain('{name}');
+      expect((messages as Record<string, string>)['shell.walletInstall']).toContain('{name}');
     }
   });
 });
