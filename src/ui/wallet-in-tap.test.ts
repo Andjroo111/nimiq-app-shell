@@ -1,6 +1,5 @@
-// The Hub's window has to open in the tap (Safari on an iPhone, 2026-12-19): the
-// shell loads the Hub code before its own buttons can be tapped, and nothing waits
-// between the click and the wallet call.
+// Nothing waits between the tap and the Hub's window: the shell loads the Hub code
+// before its own buttons can be tapped, and the click calls the wallet at once.
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { Window } from 'happy-dom';
 import { mountMiniWallet, type CornerControlOptions } from './corner-control';

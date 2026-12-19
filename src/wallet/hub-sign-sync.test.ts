@@ -5,6 +5,7 @@
 import { describe, expect, test } from 'bun:test';
 import { HubBackend } from './hub-backend';
 import { createWallet } from './index';
+import { sendErrorOutcome } from './pay-then-confirm';
 
 // Matches the 32 zero-byte dummy public key returned by fakeClient below.
 const ADDR = 'NQ73 H7MG SSLA D4ES UB6H BT83 D69H RQ59 97NA';
@@ -50,9 +51,8 @@ describe('HubBackend.signMessage after prepareSigning', () => {
   });
 });
 
-// The same rule for paying and connecting: on Andrew's iPhone Safari blocked the
-// Hub's window after one promise step (2026-12-19). `log` is read before any
-// microtask can run.
+// The same rule for paying and connecting: nothing waits between the tap and the
+// Hub's window. `log` is read before any microtask can run.
 describe('the Hub window opens in the caller\'s tick', () => {
   const PAY = { recipient: ADDR, valueLuna: 5 };
   function client(log: string[]) {
@@ -110,6 +110,11 @@ describe('the Hub window opens in the caller\'s tick', () => {
     await expect(broken.connect()).rejects.toThrow('Failed to open popup');
   });
 
+  test('signed out says so even when no block height can be read', async () => {
+    const wallet = make([], { getBlockHeight: async () => { throw new Error('offline'); } });
+    await expect(wallet.signAndSend(PAY)).rejects.toThrow('connect a wallet before sending');
+  });
+
   test('a load that failed is tried again', async () => {
     let tries = 0;
     const log: string[] = [];
@@ -117,4 +122,56 @@ describe('the Hub window opens in the caller\'s tick', () => {
     await expect(wallet.prepareSigning!()).rejects.toThrow('Hub: failed to load wallet module: offline');
     expect((await wallet.connect())?.address).toBe(ADDR);
   });
+
+  test('callers who ask while the Hub code loads share one load', async () => {
+    let loads = 0;
+    const log: string[] = [];
+    const wallet = make(log, { getClient: async () => { loads += 1; await Bun.sleep(1); return client(log); } });
+    await Promise.all([wallet.prepareSigning!(), wallet.prepareSigning!(), wallet.connect()]);
+    expect([loads, log]).toEqual([1, ['connect']]);
+    await wallet.prepareSigning!();
+    expect(loads).toBe(1);
+  });
+
+  // After a wait the Hub must not open for an account the caller did not ask for.
+  const OTHER = 'NQ07 0000 0000 0000 0000 0000 0000 0000 0000';
+  for (const [name, change] of [
+    ['a disconnect', (hub: HubBackend) => hub.disconnect()],
+    ['a switch', (hub: HubBackend) => hub.restore({ address: OTHER, label: 'B' })],
+  ] as const) {
+    test(`${name} while the Hub code or the block height loads refuses before the window`, async () => {
+      for (const go of ['pay', 'signAndSend', 'height'] as const) {
+        const log: string[] = [];
+        const height = Promise.withResolvers<number>();
+        const hub = new HubBackend({
+          getClient: async () => client(log),
+          ...(go === 'height' ? { getBlockHeight: () => height.promise } : {}),
+        });
+        hub.restore({ address: ADDR, label: 'A' });
+        if (go === 'height') await hub.prepareSigning();
+        const result = go === 'pay' ? hub.pay(PAY) : hub.signAndSend(PAY);
+        change(hub);
+        height.resolve(7);
+        const err = await result.then(() => null, (e: unknown) => e);
+        expect((err as Error).message).toBe(`Hub: connect a wallet before ${go === 'pay' ? 'paying' : 'sending'}`);
+        expect(sendErrorOutcome(err).state).toBe('failed'); // nothing was sent: the send lock may go
+        expect(log).toEqual([]);
+      }
+    });
+
+    test(`${name} after the Hub opened does not turn its answer into an error`, async () => {
+      for (const go of ['pay', 'signAndSend'] as const) {
+        const answer = Promise.withResolvers<{ serializedTx: string; hash: string }>();
+        const senders: string[] = [];
+        const open = (req: { sender: string }) => { senders.push(req.sender); return answer.promise; };
+        const hub = new HubBackend({ client: { checkout: open, signTransaction: open } as never });
+        hub.restore({ address: ADDR, label: 'A' });
+        const result = hub[go](PAY);
+        expect(senders).toEqual([ADDR]);
+        change(hub);
+        answer.resolve({ serializedTx: 'tx', hash: 'hash' });
+        expect(await result).toEqual({ txHash: 'hash', serializedTx: 'tx' });
+      }
+    });
+  }
 });

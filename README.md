@@ -111,7 +111,8 @@ path is interop-verified against `@nimiq-captcha/core`'s signed-message verifier
 verifier's canonical challenge string **unmodified**.
 
 **The wallet opens inside the tap (v0.42.1).** The Hub opens a window, and Safari
-on an iPhone can block one that opens even a single promise step after the tap.
+blocks one that opens too late after the tap. On an iPhone a lock request between
+the tap and the window was enough (2026-12-19), so put no waits there.
 Call `await wallet.prepareSigning()` before you offer the button (it loads the Hub
 client, a dynamic import). After that `connect()`, `pay()`, `signMessage()` and
 `createCashlink()` open the window in the same tick they are called, so call them

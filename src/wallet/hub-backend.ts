@@ -95,6 +95,7 @@ export class HubBackend implements WalletBackend {
   private appName: string;
   private endpoint: string;
   private client: HubClient | null;
+  private loading: Promise<HubClient> | null = null;
   private getClientFn: () => Promise<HubClient>;
   private getBlockHeight?: () => Promise<number>;
   private onChange: ((account: Account | null) => void) | null = null;
@@ -114,25 +115,46 @@ export class HubBackend implements WalletBackend {
       });
   }
 
-  private async resolveClient(): Promise<HubClient> {
-    if (!this.client) {
-      try {
-        this.client = await this.getClientFn();
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        throw new Error(`Hub: failed to load wallet module: ${msg}`, { cause: err });
-      }
-    }
-    return this.client;
+  /** One load for everybody who asks while it runs. A failed one is forgotten,
+   *  so the next call tries again. */
+  private resolveClient(): Promise<HubClient> {
+    if (this.client) return Promise.resolve(this.client);
+    this.loading ??= this.load().finally(() => {
+      this.loading = null;
+    });
+    return this.loading;
   }
 
-  /** Run `call` with the Hub client, in the caller's own tick once it is loaded.
-   *  Nothing may wait before the Hub's popup, not even one promise step: Safari
-   *  on an iPhone blocks a window that opens after the tap (tried on a phone,
-   *  2026-12-19). Before the client is loaded it loads first, so load it ahead
-   *  of the tap with prepareSigning. */
+  private async load(): Promise<HubClient> {
+    try {
+      this.client = await this.getClientFn();
+      return this.client;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      throw new Error(`Hub: failed to load wallet module: ${msg}`, { cause: err });
+    }
+  }
+
+  /** Run `call` with the Hub client, in the caller's own tick once it is loaded:
+   *  nothing waits between the tap and the Hub's window. Safari blocks a window
+   *  that opens too late after the tap; on an iPhone a lock request in between
+   *  was enough (2026-12-19). Before the client is loaded it loads first, so
+   *  load it ahead of the tap with prepareSigning. */
   private withClient<T>(call: (client: HubClient) => Promise<T>): Promise<T> {
     return this.client ? call(this.client) : this.resolveClient().then(call);
+  }
+
+  /** The account a payment was asked for. Call the returned check after every
+   *  wait and before the Hub opens: a disconnect or a switch meanwhile refuses.
+   *  Never after the Hub has answered, when the money may have moved. */
+  private payer(verb: 'paying' | 'sending'): () => string {
+    const asked = this.current?.address;
+    return () => {
+      if (!asked || this.current?.address !== asked) {
+        throw new Error(`Hub: connect a wallet before ${verb}`);
+      }
+      return asked;
+    };
   }
 
   setAccountChange(cb: (account: Account | null) => void): void {
@@ -167,17 +189,16 @@ export class HubBackend implements WalletBackend {
    *  `validityStartHeight` (or the wallet has no `getBlockHeight`). Otherwise
    *  the height is read first, and Safari may block the popup. */
   signAndSend(args: SendArgs): Promise<SendResult> {
+    const payer = this.payer('sending');
     return this.withClient(async (client) => {
-      if (!this.current) {
-        throw new Error('Hub: connect a wallet before sending');
-      }
+      payer();
       let height = args.validityStartHeight ?? 0;
       if (args.validityStartHeight == null && this.getBlockHeight) {
         height = await this.getBlockHeight();
       }
       const result = await client.signTransaction({
         appName: this.appName,
-        sender: this.current.address,
+        sender: payer(),
         recipient: args.recipient,
         recipientType: 0, // AccountType.Basic
         value: args.valueLuna,
@@ -196,13 +217,11 @@ export class HubBackend implements WalletBackend {
    *  connected account is pinned as the forced sender. Mobile uses the Hub's
    *  redirect flow: this resolves with the result on the return trip. */
   pay(args: SendArgs): Promise<SendResult> {
+    const payer = this.payer('paying');
     return this.withClient(async (client) => {
-      if (!this.current) {
-        throw new Error('Hub: connect a wallet before paying');
-      }
       const result = await client.checkout({
         appName: this.appName,
-        sender: this.current.address,
+        sender: payer(),
         forceSender: true,
         recipient: args.recipient,
         value: args.valueLuna,
