@@ -88,7 +88,7 @@ describe('menuRows', () => {
     expect(rules!.nextElementSibling!.textContent).toBe('Switch account');
     free!.click();
     expect(seen).toHaveLength(1);
-    expect(seen[0]).toMatch(/^free true .*nq-cc-face/);
+    expect(seen[0]).toMatch(/^free true (.* )?nq-cc-face( |$)/);
     expect(menu.hidden).toBe(true);
   });
 
@@ -102,7 +102,10 @@ describe('menuRows', () => {
   });
 
   test('are there in Nimiq Pay, where Switch account is not', () => {
-    const { host, handle } = mount(account, { menuRows: [{ label: 'Play free', onSelect() {} }] }, 'miniapp');
+    const { host, handle } = mount(account, {
+      menuRows: [{ label: 'Play free', onSelect: () => { focused = document.activeElement; } }],
+    }, 'miniapp');
+    let focused: Element | null = null;
     handle.open();
     const root = handle.el;
     expect(root.dataset.mode).toBe('miniapp');
@@ -114,6 +117,8 @@ describe('menuRows', () => {
     expect(row!.previousElementSibling!.className).toContain('nq-cc-divider');
     expect(row!.nextElementSibling!.textContent).toBe('Switch account');
     expect(shown(row!.nextElementSibling!)).toBe(false);
+    row!.click();
+    expect(focused!).toBe(host.querySelector('.nq-cc-face-flag')!); // the wallet face is not drawn there
   });
 
   test('a row that throws still closes the menu', () => {

@@ -2173,7 +2173,8 @@ export function mountMiniWallet(
     el('span', 'nq-cc-strong', row).textContent = item.label;
     row.addEventListener('click', () => {
       setOpen(false);
-      face.focus();
+      // Nimiq Pay shows the flag button in place of the wallet face.
+      (root.dataset.mode === 'miniapp' ? faceFlag : face).focus();
       item.onSelect();
     });
   }
