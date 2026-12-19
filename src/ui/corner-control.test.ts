@@ -2711,8 +2711,9 @@ describe('unknown-outcome wording, Hub cases, memory warning, empty answers, and
 
     let checkoutCalls = 0;
     let cashlinkCalls = 0;
+    let nextAccount = { address: A, label: 'Account A' };
     const client: HubClient = {
-      chooseAddress: async () => ({ address: A, label: 'Account A' }),
+      chooseAddress: async () => nextAccount,
       signTransaction: async () => ({ serializedTx: 'ser', hash: 'h' }),
       checkout: async () => {
         checkoutCalls += 1;
@@ -2737,7 +2738,7 @@ describe('unknown-outcome wording, Hub cases, memory warning, empty answers, and
     }
 
     const host = w.document.createElement('div') as unknown as HTMLElement;
-    const handle = mountMiniWallet(host, { wallet, i18n, balance: false });
+    let handle = mountMiniWallet(host, { wallet, i18n, balance: false });
 
     const openSendTo = (recipient?: string, amountStr?: string) => {
       handle.open();
@@ -2759,6 +2760,21 @@ describe('unknown-outcome wording, Hub cases, memory warning, empty answers, and
       host,
       i18n,
       openSendTo,
+      /** What an app does on a theme change. */
+      remount: () => {
+        handle.destroy();
+        handle = mountMiniWallet(host, { wallet, i18n, balance: false });
+      },
+      /** A second live menu on the same wallet. */
+      mountSecond: () => {
+        const el = w.document.createElement('div') as unknown as HTMLElement;
+        const second = mountMiniWallet(el, { wallet, i18n, balance: false });
+        return { el, destroy: () => second.destroy() };
+      },
+      switchTo: async (address: string) => {
+        nextAccount = { address, label: 'Account C' };
+        await wallet.connect();
+      },
       getCheckoutCalls: () => checkoutCalls,
       getCashlinkCalls: () => cashlinkCalls,
       button: () => host.querySelector('.nq-cc-send-confirm') as HTMLButtonElement,
@@ -3085,5 +3101,160 @@ describe('unknown-outcome wording, Hub cases, memory warning, empty answers, and
     } finally {
       m.destroy();
     }
+  });
+
+  describe('a theme change remounts the menu', () => {
+    const deferred = () => {
+      let resolve!: (v: { serializedTx: string; hash: string }) => void;
+      let reject!: (e: unknown) => void;
+      const promise = new Promise<{ serializedTx: string; hash: string }>((a, b) => { resolve = a; reject = b; });
+      return { promise, resolve, reject };
+    };
+
+    test('an unconfirmed payment is still warned about', async () => {
+      const m = mountHub({ checkout: () => Promise.reject('Connection was closed') });
+      try {
+        m.openSendTo(B, '2');
+        m.button().click();
+        await settle();
+        m.remount();
+        m.openSendTo(B);
+        expect(m.hintText()).toBe(UNCONFIRMED);
+      } finally { m.destroy(); }
+    });
+
+    test('an open payment cannot be sent twice, and its answer reaches the new menu', async () => {
+      const unsure = 'Connection was closed';
+      for (const [name, answer] of [
+        ['sent', (d: ReturnType<typeof deferred>) => d.resolve({ serializedTx: 'ser', hash: 'a'.repeat(64) })],
+        ['unconfirmed', (d: ReturnType<typeof deferred>) => d.reject(unsure)],
+        ['failed', (d: ReturnType<typeof deferred>) => d.reject(new Error('Failed to open popup'))],
+        ['cancelled', (d: ReturnType<typeof deferred>) => d.reject(new Error('CANCELED'))],
+      ] as const) {
+        const d = deferred();
+        const m = mountHub({ checkout: () => d.promise });
+        const recipient = () => (m.host.querySelector('.nq-cc-addr-input') as HTMLTextAreaElement).value;
+        try {
+          m.openSendTo(B, '2');
+          m.button().click();
+          await settle();
+          m.remount();
+          m.openSendTo();
+          expect(m.root().classList.contains('nq-cc-show-send'), name).toBe(true);
+          expect(m.button().textContent, name).toBe('Sending');
+          expect(m.button().disabled, name).toBe(true);
+          m.button().disabled = false;
+          m.button().click();
+          await settle();
+          expect(m.getCheckoutCalls(), name).toBe(1);
+
+          answer(d);
+          await settle();
+          expect(m.button().textContent, name).not.toBe('Sending');
+          const done = m.viewSend().classList.contains('nq-cc-sent');
+          if (name === 'sent' || name === 'unconfirmed') {
+            expect(done, name).toBe(true);
+            expect(recipient(), name).toBe('');
+            expect(m.button().disabled, name).toBe(true);
+            expect(m.pendingLabel().hidden, name).toBe(name === 'sent');
+          } else {
+            expect(done, name).toBe(false);
+            expect(recipient(), name).not.toBe('');
+            expect(m.button().disabled, name).toBe(false);
+            expect(m.sendError() !== '', name).toBe(name === 'failed');
+          }
+        } finally { m.destroy(); }
+      }
+    });
+
+    test('an account switch before the remount never leaves the old account on a live Send', async () => {
+      for (const answer of ['Failed to open popup', 'CANCELED']) {
+        const d = deferred();
+        const m = mountHub({ checkout: () => d.promise });
+        try {
+          m.openSendTo(B, '2');
+          m.button().click();
+          await settle();
+          await m.switchTo(C);
+          m.remount();
+          m.openSendTo();
+          d.reject(new Error(answer));
+          await settle();
+          if (answer === 'CANCELED') {
+            expect(m.root().classList.contains('nq-cc-show-send'), answer).toBe(false);
+          } else {
+            expect(m.sendError(), answer).not.toBe('');
+            expect(m.button().disabled, answer).toBe(true);
+            m.button().click();
+            await settle();
+            expect(m.getCheckoutCalls(), answer).toBe(1);
+          }
+          (m.host.querySelector('.nq-cc-view-send .nq-cc-back') as HTMLElement).click();
+          // Opened again, the sheet names the account that will really pay.
+          m.openSendTo(B, '2');
+          expect(m.viewSend().textContent, answer).toContain('Account C');
+          expect(m.viewSend().textContent, answer).not.toContain('Account A');
+        } finally { m.destroy(); }
+      }
+    });
+
+    test('every live menu that started locked unlocks when the wallet answers the first', async () => {
+      const d = deferred();
+      const m = mountHub({ checkout: () => d.promise });
+      const others: { el: HTMLElement; destroy(): void }[] = [];
+      try {
+        m.openSendTo(B, '2');
+        m.button().click();
+        await settle();
+        others.push(m.mountSecond(), m.mountSecond());
+        const confirm = (o: { el: HTMLElement }) => o.el.querySelector('.nq-cc-send-confirm') as HTMLButtonElement;
+        for (const o of others) expect(confirm(o).textContent).toBe('Sending');
+        d.reject('Connection was closed');
+        await settle();
+        for (const o of others) {
+          expect(confirm(o).textContent).not.toBe('Sending');
+          expect((o.el.querySelector('.nq-cc-addr-input') as HTMLTextAreaElement).value).toBe('');
+          // The menu that asked shows the warning; the others stay closed.
+          expect((o.el.querySelector('.nq-cc-menu') as HTMLElement).hidden).toBe(true);
+        }
+        expect(m.pendingLabel().textContent).toBe(UNCONFIRMED);
+      } finally { for (const o of others) o.destroy(); m.destroy(); }
+    });
+
+    test('an unknown answer opens the new menu when nobody is on the sheet', async () => {
+      const d = deferred();
+      const m = mountHub({ checkout: () => d.promise });
+      try {
+        m.openSendTo(B, '2');
+        m.button().click();
+        await settle();
+        m.remount();
+        d.reject('Connection was closed');
+        await settle();
+        expect((m.host.querySelector('.nq-cc-menu') as HTMLElement).hidden).toBe(false);
+        expect(m.root().classList.contains('nq-cc-show-send')).toBe(true);
+        expect(m.pendingLabel().textContent).toBe(UNCONFIRMED);
+      } finally { m.destroy(); }
+    });
+
+    test('an open cashlink cannot be made twice, and its unknown answer reaches the new menu', async () => {
+      const d = deferred();
+      const m = mountHub({ createCashlink: () => d.promise });
+      const pill = () => m.host.querySelector('.nq-cc-sendto-foot .nq-cc-request-open') as HTMLElement;
+      try {
+        m.openSendTo();
+        pill().click();
+        await settle();
+        m.remount();
+        m.openSendTo();
+        pill().click();
+        await settle();
+        expect(m.getCashlinkCalls()).toBe(1);
+        d.reject('Connection was closed');
+        await settle();
+        expect(m.viewSend().classList.contains('nq-cc-sent')).toBe(true);
+        expect(m.pendingLabel().textContent).toBe(UNCONFIRMED);
+      } finally { m.destroy(); }
+    });
   });
 });

@@ -3,6 +3,12 @@
 Started at v0.35.0. Earlier releases are in the git log (`release:` commits) and in
 docs/NEXT-SESSION.md.
 
+## Unreleased
+
+| Change | What it does for an app |
+|---|---|
+| The guards against paying twice outlive a remount | An app that remounts the mini wallet for a theme change no longer loses an open payment, an open Cashlink, or the warning on an unconfirmed recipient. The new menu stays locked until the wallet answers, then shows the answer. Keep passing the same `wallet` object. |
+
 ## v0.43.0
 
 | Change | What it does for an app |
