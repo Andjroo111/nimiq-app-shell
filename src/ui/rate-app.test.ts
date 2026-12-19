@@ -116,12 +116,11 @@ function mount(extra: Partial<CornerControlOptions> = {}) {
   return host;
 }
 
-/** The main view's rows, in paint order. */
+/** The More sub-view's rows, in paint order. */
 function rows(host: HTMLElement): string[] {
-  return [...host.querySelector('.nq-cc-view-main')!.children].map((c) => {
+  return [...host.querySelector('.nq-cc-view-more')!.children].map((c) => {
     if (c.classList.contains('nq-cc-divider')) return c.classList.contains('nq-cc-footer-divider') ? 'divider:footer' : 'divider';
     if (c.classList.contains('nq-cc-rate')) return 'rate';
-    if (c.classList.contains('nq-cc-report')) return 'report';
     if (c.classList.contains('nq-cc-footer')) return 'footer';
     if (c.classList.contains('nq-cc-row')) return c.textContent?.includes('Switch') ? 'switch' : 'row';
     return 'section';
@@ -149,13 +148,14 @@ function openSheet(wallet = makeWallet()) {
 describe('the menu row', () => {
   const both = { rateApp: { app: 'nimiq.cool' }, reportBug: { bot: { repo: 'nimiq.cool' } } } as const;
 
-  test('sits directly above Report a bug, below Switch account, in one group', () => {
-    const order = rows(mount(both));
+  test('sits in More below Switch account and directly above the Disconnect divider; Report sits in the strip', () => {
+    const host = mount(both);
+    const order = rows(host);
     const i = order.indexOf('rate');
     expect(i).toBeGreaterThan(-1);
-    expect(order[i + 1]).toBe('report');
     expect(order[i - 1]).toBe('switch');
-    expect(order[i + 2]).toBe('divider:footer');
+    expect(order[i + 1]).toBe('divider:footer');
+    expect(host.querySelector('.nq-cc-strip .nq-cc-report')).not.toBeNull();
   });
 
   test('carries the star glyph and the label, and no wallet-state gate', () => {
@@ -166,11 +166,11 @@ describe('the menu row', () => {
     expect(row.className).not.toContain('nq-cc-when-');
   });
 
-  test('alone with the switch row, the shared divider is ungated', () => {
-    const host = mount({ rateApp: { app: 'nimiq.cool' }, reportBug: false });
+  test('with Open in Nimiq Pay above the switch row, the shared divider is ungated because Rate is ungated', () => {
+    const host = mount({ rateApp: { app: 'nimiq.cool' }, reportBug: false, openInPay: 'https://wallet.nimiq.com' });
     const order = rows(host);
     expect(order).toContain('rate');
-    const divider = host.querySelector('.nq-cc-view-main')!.children[order.indexOf('switch') - 1]!;
+    const divider = host.querySelector('.nq-cc-view-more')!.children[order.indexOf('switch') - 1]!;
     expect(divider.className).not.toContain('nq-cc-when-connected');
   });
 

@@ -6,12 +6,14 @@
 // block (identicon, tap-to-rename name, NIM-bold-over-fiat-gray balance),
 // wallet-verbatim action bar (Receive quiet left ↓ / Send light-blue right ↑ /
 // bare QR-scan glyph), the address hidden BEHIND Receive (QR + 3×3 tap-to-copy
-// grid with the wallet Copyable's blue-holds-until-blur states), Language and
-// "Show amounts in" as collapsed value rows expanding into flag-hex card grids,
-// "Open in Nimiq Pay", a network row ONLY on
-// testnet, and a quiet Disconnect. Inside Nimiq Pay (wallet.mode === 'miniapp')
-// the wallet is ambient: the face collapses to the current-language flag and the
-// menu keeps only the language picker.
+// grid with the wallet Copyable's blue-holds-until-blur states), and a bottom
+// icon strip (Language, optional Dark switch, Report, and More). Language opens
+// the flag-hex grid directly; More holds "Show amounts in", "Open in Nimiq
+// Pay", host menuRows, "Switch account", "Rate this app", and a quiet
+// Disconnect. A network row appears below the strip ONLY on testnet. Inside
+// Nimiq Pay (wallet.mode === 'miniapp') the wallet is ambient: the face
+// collapses to the current-language flag and, when Language is the only cell,
+// opening the menu goes straight to the language picker.
 //
 // Production seams are OPTIONAL and unwired rows simply don't render (no dead
 // buttons): send/scan/onboard/onRename/getBalanceLuna/fiat/qr. The send step
@@ -351,28 +353,28 @@ export interface CornerControlOptions {
    *  absent. Pass a function for URLs that depend on late state (e.g. an auth
    *  token that must ride along) — it is called at click time. */
   openInPay?: string | (() => string);
-  /** Wire the "Report a bug" row. Hidden when absent, like every other seam
-   *  here, so no app grows a dead button.
+  /** Wire the "Report a bug" cell in the menu icon strip. Hidden when absent,
+   *  like every other seam here, so no app grows a dead button.
    *
    *  This is the fleet's ONE bug entry point by design: the corner is already
    *  the only header control, so a reporter that added a second permanent
    *  affordance (a floating dot, say) would cost every app a piece of its
-   *  screen. Object form = the shell owns the whole flow (row, sheet, POST to
+   *  screen. Object form = the shell owns the whole flow (cell, sheet, POST to
    *  your endpoint); function form = the host renders its own UI.
    *
    *  Present in EVERY presentation, including language-only and inside Nimiq
    *  Pay: a bug on a wallet-less page is still a bug someone needs to report.
    *
-   *  DEFAULTED since v0.21.0: left undefined, the row wires itself to nimiq.bot
+   *  DEFAULTED since v0.21.0: left undefined, the cell wires itself to nimiq.bot
    *  against the repo `defaultReportBugRepo()` derives from the hostname, so a
    *  fleet app gets a working reporter for free. That derivation returns null
    *  for anything it does not recognise (localhost, a preview of a non-fleet
-   *  app, a stranger's domain), and then the row stays hidden as it always did
-   *  — the default can add a reporter, never a wrong one.
+   *  app, a stranger's domain), and then the cell stays hidden as it always did
+   *  - the default can add a reporter, never a wrong one.
    *
    *  `false` opts out even on a host it does recognise. */
   reportBug?: ReportBugOptions | (() => void) | false;
-  /** Wire the "Rate this app" row, directly above Report a bug. It opens a
+  /** Wire the "Rate this app" row inside the More sub-view. It opens a
    *  sheet that posts a star rating, a review or an idea to nimiq.build, the
    *  fleet's one public board (Andrew, 2026-12-01).
    *
@@ -387,6 +389,10 @@ export interface CornerControlOptions {
    *  the person to connect first, with what they typed kept. Shown in Nimiq
    *  Pay too, like Report a bug, where the ambient account signs. */
   rateApp?: RateAppOptions | false;
+  /** Optional dark-mode switch cell in the menu icon strip. Hidden when absent.
+   *  `isDark()` is re-read at mount, at each menu open, and after each tap; the
+   *  menu stays open when toggled. */
+  darkMode?: { isDark(): boolean; onToggle(): void };
   /** Make the control wear the HOST's brand: eleven semantic tokens (font, the
    *  Connect colour, the act colour, their two label colours, surface, text,
    *  the face pill and its text, and the three status hues), expanded into the
@@ -429,11 +435,10 @@ export interface CornerControlOptions {
    *  Connected, the face and menu show the account's label (else the generic
    *  "Account") and never any part of `account.address`; the host's `identicon`
    *  is still called with it when wired, and nothing is drawn when not. The
-   *  menu is that label, `rows`, the language section and Disconnect. No
-   *  balance, staked line, fiat total, Receive, Send, history, contacts, scan,
-   *  cashlink, Other chains, "Show amounts in" or Switch account. The Report a
-   *  bug and Open in Nimiq Pay rows still follow their own options
-   *  (`reportBug`, `openInPay`).
+   *  menu keeps that label, `rows`, Language, Report (when configured), and
+   *  Disconnect (inside More). No balance, staked line, fiat total, Receive,
+   *  Send, history, contacts, scan, cashlink, Other chains, "Show amounts in"
+   *  or Switch account. Open in Nimiq Pay still follows `openInPay`.
    *
    *  It also makes NO network request: no balance, staked or history reader
    *  and no name resolver is created, whatever the other options say (this
@@ -444,11 +449,12 @@ export interface CornerControlOptions {
    *  `rows` are plain menu rows under the label; a tap calls `onSelect` and
    *  then closes the menu. */
   identity?: true | { rows?: Array<{ label: string; onSelect: () => void }> };
-  /** The app's own rows in an ordinary wallet's menu, above Switch account.
-   *  Only shown while connected, in Nimiq Pay too. A tap closes the menu, puts
-   *  focus on the wallet button and calls `onSelect` in the same gesture, so it
-   *  may open a window, and a dialog it opens gives focus back to that button.
-   *  Ignored in identity mode, which has its own `rows`. */
+  /** The app's own rows in an ordinary wallet's More sub-view, above Switch
+   *  account. Shown while connected, in Nimiq Pay too, and signed out as well
+   *  for a row with `signedOut: true`. A tap closes the
+   *  menu, puts focus on the wallet button and calls `onSelect` in the same
+   *  gesture, so it may open a window, and a dialog it opens gives focus back
+   *  to that button. Ignored in identity mode, which has its own `rows`. */
   menuRows?: ReadonlyArray<MenuRow>;
 }
 
@@ -456,13 +462,16 @@ export interface CornerControlOptions {
 export interface MenuRow {
   /** The app's own text, set as text. It keeps the language it had at mount. */
   label: string;
-  /** SVG markup the APP wrote, drawn at 24px in the menu's icon column. It is
+  /** SVG markup the APP wrote, drawn 16px tall in the menu's icon column. It is
    *  inserted as HTML: NEVER pass anything a user or a server supplied. Give it
    *  a `viewBox`, colour it with `currentColor`, and use no `style` attribute or
    *  tag (a strict content security policy refuses them). Without an icon the
    *  label still lines up with the rows around it. */
   icon?: string;
   onSelect: () => void;
+  /** Also show the row while no wallet is connected, for a link that is about
+   *  the app rather than the account. Default: connected only. */
+  signedOut?: boolean;
 }
 
 export interface CornerControlHandle {
@@ -633,6 +642,7 @@ export const CORNER_CONTROL_CSS = NAME_LOOKUP_CSS + EVM_SECTION_CSS + HISTORY_CS
   color:var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348)); text-align:left; }
 .nq-cc-menu[hidden] { display:none; }
 .nq-cc-divider { height:1px; margin:6px 4px; background:var(--nq-cc-menu-line, rgba(31,35,72,.08)); }
+.nq-cc-divider[hidden] { display:none; }
 .nq-cc-section { padding:6px 4px; position:relative; }
 
 /* signed out: navy Connect (bottom-right radial) + the quiet onboard line */
@@ -1137,6 +1147,7 @@ button.nq-cc-name:focus-visible { outline:2px solid var(--nq-cc-accent, var(--ni
   font-family:inherit; color:var(--nq-cc-menu-muted, rgba(31,35,72,.6)); cursor:pointer;
   transition:background .15s var(--nimiq-ease, cubic-bezier(.25,0,0,1)); }
 .nq-cc-back:hover { background:var(--nq-cc-menu-hover, rgba(31,35,72,.06)); }
+.nq-cc-back[hidden] { display:none; }
 .nq-cc-back:focus-visible, .nq-cc-shut:focus-visible { outline:2px solid var(--nq-cc-accent, var(--nimiq-light-blue, #0582ca)); outline-offset:-2px; }
 /* The X is a FILLED DISC, which is what the wallet ships and what a bare
    stroke glyph on a white card was not: the disc is what makes it read as a
@@ -1247,10 +1258,40 @@ button.nq-cc-name:focus-visible { outline:2px solid var(--nq-cc-accent, var(--ni
 .nq-cc-cashlink-slot { display:flex; align-items:center; justify-content:center; width:28px; height:24px;
   margin:0 4px; flex:none; color:var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348)); }
 .nq-cc-cashlink-slot svg { display:block; width:24px; height:24px; }
-/* The star and the bug are solid, so 16px of ink matches the 17px solid card. */
+/* The star is solid, so 16px of ink matches the 17px solid card. */
 .nq-cc-rate .nq-cc-cashlink-slot svg { width:16px; height:16px; }
-.nq-cc-report .nq-cc-cashlink-slot svg { width:17.3px; height:16px; }
+/* An outline needs a little more size than a solid glyph to look as big. */
+.nq-cc-switch .nq-cc-cashlink-slot svg { width:20px; height:18.6px; }
+/* An app's own row icon (menuRows) is drawn at the star's height. */
+.nq-cc-app-row .nq-cc-cashlink-slot svg { width:20px; height:16px; }
 .nq-cc-hexlogo { display:block; width:20px; height:18px; flex:none; }
+
+/* icon strip: replaces the rows below the wallet sections */
+.nq-cc-strip { display:flex; align-items:stretch; gap:2px; padding:4px 2px 2px; }
+.nq-cc-cell { flex:1 1 0; min-width:0; min-height:48px; display:flex; flex-direction:column;
+  align-items:center; justify-content:center; gap:4px; padding:6px 2px;
+  border:none; border-radius:6px; background:none; font-family:inherit; cursor:pointer;
+  color:var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348));
+  transition:background .15s var(--nimiq-ease, cubic-bezier(.25,0,0,1)); }
+.nq-cc-cell[hidden] { display:none; }
+.nq-cc-cell:hover { background:var(--nq-cc-menu-hover, rgba(31,35,72,.06)); }
+.nq-cc-cell:focus-visible { outline:2px solid var(--nq-cc-accent, var(--nimiq-light-blue, #0582ca)); outline-offset:-2px; }
+.nq-cc-cell-dark[aria-checked="true"] { color:var(--nq-cc-accent, var(--nimiq-light-blue, #0582ca)); }
+.nq-cc-cell-icon { display:flex; align-items:center; justify-content:center; height:24px; flex:none; }
+.nq-cc-cell-icon svg { display:block; width:18px; height:18px; }
+.nq-cc-cell-lang .nq-cc-cell-icon svg { width:24px; height:21.6px; }
+.nq-cc-cell-report .nq-cc-cell-icon svg { width:18.9px; height:17.5px; }
+.nq-cc-cell-more .nq-cc-cell-icon svg { width:19.5px; height:18px; }
+.nq-cc-cell-label { max-width:100%; font-size:11.5px; font-weight:600; line-height:1.2;
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+/* language and more sub-views */
+.nq-cc-view-lang, .nq-cc-view-more { display:none; }
+.nq-cc.nq-cc-show-lang .nq-cc-view-main,
+.nq-cc.nq-cc-show-more .nq-cc-view-main { display:none; }
+.nq-cc.nq-cc-show-lang .nq-cc-view-lang { display:block; }
+.nq-cc.nq-cc-show-more .nq-cc-view-more { display:block; }
+.nq-cc .nq-cc-view-lang .nq-cc-grid { max-height:336px; }
 .nq-cc-acc { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%;
   padding:7px 10px; border:none; border-radius:6px; background:none; font-family:inherit; text-align:left;
   cursor:pointer; transition:background .15s var(--nimiq-ease, cubic-bezier(.25,0,0,1)); }
@@ -1324,12 +1365,16 @@ button.nq-cc-name:focus-visible { outline:2px solid var(--nq-cc-accent, var(--ni
 .nq-cc-card-name { font-size:13px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .nq-cc-card-ticker { font-size:12px; font-weight:700; letter-spacing:.06em; }
 
-/* footer: quiet Disconnect; network row ONLY on testnet */
-.nq-cc-footer { display:flex; align-items:center; justify-content:space-between; padding:6px 10px 8px;
+/* footer: Disconnect centred inside More; network row ONLY on testnet in main view */
+.nq-cc-footer { display:flex; align-items:center; justify-content:center; padding:6px 10px 8px;
   font-size:12px; font-weight:600; color:var(--nq-cc-menu-muted, rgba(31,35,72,.45)); }
+.nq-cc-footer[hidden] { display:none; }
+.nq-cc-more-footer { padding-top:2px; padding-bottom:6px; }
 .nq-cc-net-group { display:none; align-items:center; gap:8px; }
 .nq-cc[data-testnet] .nq-cc-net-group { display:inline-flex; }
-.nq-cc:not([data-testnet]) .nq-cc-footer { justify-content:center; padding-top:2px; padding-bottom:6px; }
+.nq-cc-net-footer, .nq-cc-net-divider { display:none; }
+.nq-cc[data-testnet] .nq-cc-net-divider { display:block; }
+.nq-cc[data-testnet] .nq-cc-net-footer { display:flex; }
 .nq-cc-disconnect { padding:10px 8px; margin:-8px; border:none; background:none; cursor:pointer;
   font-family:inherit; font-size:12px; font-weight:600; color:var(--nq-cc-menu-muted, rgba(31,35,72,.45));
   transition:color .15s var(--nimiq-ease, cubic-bezier(.25,0,0,1)); }
@@ -1339,11 +1384,10 @@ button.nq-cc-name:focus-visible { outline:2px solid var(--nq-cc-accent, var(--ni
   color:var(--nq-cc-warning, #fc8702);
   background:color-mix(in srgb, var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348)) 7%, transparent);
   padding:5px 8px; border-radius:4px; }
-/* no footer at all when there is nothing to show */
-.nq-cc:not([data-testnet]):not([data-connected]) .nq-cc-footer,
-.nq-cc:not([data-testnet]):not([data-connected]) .nq-cc-footer-divider,
-.nq-cc[data-mode="miniapp"]:not([data-testnet]) .nq-cc-footer,
-.nq-cc[data-mode="miniapp"]:not([data-testnet]) .nq-cc-footer-divider { display:none; }
+.nq-cc:not([data-connected]) .nq-cc-more-footer,
+.nq-cc:not([data-connected]) .nq-cc-footer-divider,
+.nq-cc[data-mode="miniapp"] .nq-cc-more-footer,
+.nq-cc[data-mode="miniapp"] .nq-cc-footer-divider { display:none; }
 
 /* Were style attributes in inserted markup, which a style-src without
    'unsafe-inline' drops. Classes carry them now. */
@@ -1390,6 +1434,14 @@ const ARROW_BACK =
 const CARET =
   '<svg class="nq-cc-caret" viewBox="0 0 10 6" aria-hidden="true">' +
   '<path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+const MOON_ICON =
+  '<svg viewBox="0 0 12 12" aria-hidden="true">' +
+  '<path fill="currentColor" d="M4.252.295A.214.214 0 003.98.014 6.18 6.18 0 000 5.792 6.21 6.21 0 006.208 12a6.18 6.18 0 005.778-3.979.214.214 0 00-.281-.273c-.64.263-1.34.399-2.072.399-3.19 0-5.78-2.59-5.78-5.78 0-.732.136-1.432.4-2.071"/></svg>';
+
+const GEAR_ICON =
+  '<svg viewBox="0 0 13 12" aria-hidden="true">' +
+  '<path fill="currentColor" d="m11 4.658.656.225c.242.08.452.231.6.432a1.15 1.15 0 010 1.375c-.148.2-.358.352-.6.432l-.66.225a.7.7 0 00-.252.15.68.68 0 00-.219.514q.005.146.07.276l.296.61a1.15 1.15 0 01-.248 1.342c-.179.172-.409.287-.658.33s-.507.01-.737-.092l-.634-.285a.73.73 0 00-.823.147.7.7 0 00-.155.243l-.234.63c-.086.23-.244.43-.453.571a1.27 1.27 0 01-1.424 0 1.2 1.2 0 01-.452-.57l-.234-.63a.7.7 0 00-.155-.244.72.72 0 00-.535-.213.7.7 0 00-.288.066l-.634.285c-.23.103-.487.135-.737.092a1.25 1.25 0 01-.659-.33 1.17 1.17 0 01-.343-.633 1.15 1.15 0 01.096-.709l.296-.61a.664.664 0 00-.153-.79.7.7 0 00-.252-.15l-.656-.225a1.23 1.23 0 01-.594-.435 1.16 1.16 0 010-1.37c.147-.2.354-.352.594-.434l.656-.225a.7.7 0 00.25-.15.7.7 0 00.222-.514.7.7 0 00-.067-.276l-.296-.605a1.15 1.15 0 01-.102-.71c.043-.241.162-.464.34-.638a1.28 1.28 0 011.399-.242l.635.29a.74.74 0 00.822-.149.7.7 0 00.155-.241l.234-.635c.087-.23.245-.43.453-.571a1.27 1.27 0 011.424 0c.209.14.367.34.453.57l.234.636a.7.7 0 00.155.243.7.7 0 00.535.213.7.7 0 00.287-.066l.635-.29c.23-.104.488-.136.739-.094.25.043.481.159.66.332s.3.395.343.636.01.49-.1.71l-.295.6a.66.66 0 00.149.801q.11.101.256.15zM3.93 6.922A2.52 2.52 0 005.29 8.2c.608.242 1.29.25 1.903.022a2.46 2.46 0 001.352-1.3 2.32 2.32 0 000-1.84 2.5 2.5 0 00-1.358-1.288 2.63 2.63 0 00-1.907-.011 2.46 2.46 0 00-1.352 1.3 2.32 2.32 0 000 1.84"/></svg>';
 
 // Neutral hexagon placeholder when no identicon renderer is injected (same as
 // the wallet pill; a flag is a language mark, never an identity mark).
@@ -1482,13 +1534,18 @@ const SCAN_QR =
 // rows' weight at this size. Every coordinate is stated rather than computed,
 // because this is a static asset: an icon that does trigonometry at runtime is
 // a drawing pretending to be code.
+//
+// WEIGHT AGAIN (Andrew, 2026-12-19: "all the icons also match in weight"): the
+// outline goes to 2.1 and the heads' stroke to 1.2, beside the solid star, shop
+// and bug. Shape unchanged. At 2.5 the two gaps begin to close, so 2.1 is the
+// most it carries; the viewBox grows to hold the thicker line.
 const SWITCH_ICON =
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 17" aria-hidden="true">' +
-  '<g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" ' +
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-.7 -.7 19.4 18" aria-hidden="true">' +
+  '<g fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" ' +
   'stroke-linejoin="round">' +
   '<path d="M16.603 6.779l-2.987-5.306a1.37 1.37 0 00-1.189-.702H5.57c-.489 0-.941.267-1.186.703L1.396 6.779"/>' +
   '<path d="M1.396 9.752l2.988 5.304a1.36 1.36 0 001.186.703h6.858a1.36 1.36 0 001.186-.703l2.988-5.304"/></g>' +
-  '<path fill="currentColor" stroke="currentColor" stroke-width="0.6" stroke-linejoin="round" ' +
+  '<path fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" ' +
   'd="M0.954 7.563L3.881 5.832L0.918 4.163ZM17.044 8.968L14.117 10.699L17.080 12.368Z"/></svg>';
 
 /** The gold brand hexagon for the "Open in Nimiq Pay" row. The gradient id is
@@ -1776,11 +1833,60 @@ export function mountMiniWallet(
   const viewRequest = el('div', 'nq-cc-view-request', menu);
   const viewSend = el('div', 'nq-cc-view-send', menu);
   const viewSendTo = el('div', 'nq-cc-view-sendto', menu);
+  const viewLang = el('div', 'nq-cc-view-lang', menu);
+  const viewMore = el('div', 'nq-cc-view-more', menu);
   const viewMain = el('div', 'nq-cc-view-main', menu);
   // An identity has no address, so none of the views built around one are on
   // the page: they are still built (the code below wires them) but detached,
   // and their openers return early too.
   if (identity) for (const v of [viewReceive, viewQr, viewRequest, viewSendTo, viewSend]) v.remove();
+
+  // Declared before viewHeader and before any sub-view pushes into them, so no
+  // const is read from its own temporal dead zone at mount.
+  const backLabels: HTMLElement[] = [];
+  const shutLabels: HTMLElement[] = [];
+  const reportLabels: HTMLElement[] = [];
+  // A placeholder is an attribute, so the i18n subscription's tNode pass does
+  // not reach it either.
+  const messageLabels: HTMLInputElement[] = [];
+  const amountLabels: HTMLInputElement[] = [];
+  const qrLabels: HTMLElement[] = [];
+
+  /** A sub-view header: a back ARROW on the left, the view's name centred.
+   *
+   *  The name used to BE the back button ("< Send"), which asked the one
+   *  control on the screen to mean two things at once, and the one it looked
+   *  like was "send". A title is not an action. The arrow is the action, the
+   *  centred name says where you are, and the two stop competing.
+   *
+   *  Three columns rather than a flex row: the title is centred in the CARD, so
+   *  it does not shift by the width of the arrow beside it. */
+  function viewHeader(parent: HTMLElement, titleKey: string, onBack: () => void): HTMLElement {
+    const head = el('div', 'nq-cc-view-head', parent);
+    const btn = el('button', 'nq-cc-back', head);
+    btn.type = 'button';
+    btn.setAttribute('aria-label', i18n.t('shell.back'));
+    btn.insertAdjacentHTML('beforeend', ARROW_BACK);
+    const title = el('span', 'nq-cc-view-title', head);
+    tNode(title, titleKey);
+    btn.addEventListener('click', onBack);
+    // The i18n subscription retranslates tNode content, but an aria-label is an
+    // attribute and is not one of those nodes.
+    backLabels.push(btn);
+    // The wallet gives its sheets both escapes because they are not the same
+    // one: back steps up a level, the X dismisses the menu outright. Leaving a
+    // view you opened by mistake took two taps before this.
+    const shut = el('button', 'nq-cc-shut', head);
+    shut.type = 'button';
+    shut.setAttribute('aria-label', i18n.t('shell.close'));
+    // The glyph lives inside a disc span rather than straight in the button:
+    // the button owns the 34px hit area and the disc owns the 17px mark.
+    const disc = el('span', 'nq-cc-shut-disc', shut);
+    disc.insertAdjacentHTML('beforeend', CROSS);
+    shut.addEventListener('click', () => setOpen(false));
+    shutLabels.push(shut);
+    return title;
+  }
 
   // translatable text registry: node -> i18n key
   const i18nNodes: Array<[HTMLElement, string]> = [];
@@ -2000,19 +2106,106 @@ export function mountMiniWallet(
     void evm.restore();
   }
 
-  // ---- language accordion ---------------------------------------------------
-  const langSection = el('div', 'nq-cc-section', viewMain);
-  const langAcc = el('button', 'nq-cc-acc', langSection);
-  langAcc.type = 'button';
-  langAcc.setAttribute('aria-expanded', 'false');
-  const langLabel = el('span', 'nq-cc-label', langAcc);
-  tNode(langLabel, 'shell.language');
-  const langValueWrap = el('span', 'nq-cc-acc-value', langAcc);
-  const langFlagSlot = el('span', undefined, langValueWrap);
-  const langValue = el('span', 'nq-cc-strong', langValueWrap);
-  langAcc.insertAdjacentHTML('beforeend', CARET);
-  const langBody = el('div', 'nq-cc-acc-body', langSection);
-  const langGridWrap = el('div', 'nq-cc-grid-wrap', langBody);
+  // ---- icon strip (bottom of main view) -------------------------------------
+  // Everything below the wallet sections collapses into one equal-width icon
+  // strip; Language and More open their own sub-views.
+  const reportBug: ReportBugOptions | (() => void) | undefined =
+    options.reportBug === false ? undefined
+      : options.reportBug ?? defaultReportBug();
+  // installReportCapture must run at mount: by the time someone taps Report
+  // the error they are reporting has already happened.
+  if (typeof reportBug === 'object' && reportBug.bot) {
+    installReportCapture(reportBug.bot.service ?? 'https://bot.nimiq.tech');
+  }
+  const showSwitch = !!wallet && !identity && options.switchAccount !== false;
+  // Rate this app: derived from the hostname like the reporter, and only with
+  // a wallet that can sign (identity accounts have no address to sign as).
+  const rateApp = wallet && !identity
+    ? resolveRateApp(options.rateApp, typeof window !== 'undefined' && window.location ? window.location.hostname : null)
+    : null;
+  const menuRows = wallet && !identity ? options.menuRows ?? [] : [];
+
+  const strip = el('div', 'nq-cc-strip', viewMain);
+
+  // 1. Language cell
+  const langCell = el('button', 'nq-cc-cell nq-cc-cell-lang', strip);
+  langCell.type = 'button';
+  const langFlagSlot = el('span', 'nq-cc-cell-icon', langCell);
+  langFlagSlot.setAttribute('aria-hidden', 'true');
+  const langValue = el('span', 'nq-cc-cell-label', langCell);
+  langCell.addEventListener('click', () => openLang(false));
+
+  // 2. Dark switch cell (only when option is passed)
+  let darkCell: HTMLButtonElement | null = null;
+  if (options.darkMode) {
+    darkCell = el('button', 'nq-cc-cell nq-cc-cell-dark', strip);
+    darkCell.type = 'button';
+    darkCell.setAttribute('role', 'switch');
+    darkCell.setAttribute('aria-checked', String(!!options.darkMode.isDark()));
+    const darkIcon = el('span', 'nq-cc-cell-icon', darkCell);
+    darkIcon.setAttribute('aria-hidden', 'true');
+    darkIcon.insertAdjacentHTML('beforeend', MOON_ICON);
+    const darkLabel = el('span', 'nq-cc-cell-label', darkCell);
+    tNode(darkLabel, 'shell.dark');
+    darkCell.addEventListener('click', () => {
+      options.darkMode!.onToggle();
+      syncDark();
+    });
+  }
+  function syncDark(): void {
+    if (!darkCell || !options.darkMode) return;
+    darkCell.setAttribute('aria-checked', String(!!options.darkMode.isDark()));
+  }
+
+  // 3. Report cell (only when reportBug resolves; ungated by wallet state)
+  let reportCell: HTMLButtonElement | null = null;
+  if (reportBug) {
+    const row = el('button', 'nq-cc-cell nq-cc-cell-report nq-cc-report', strip);
+    row.type = 'button';
+    row.setAttribute('aria-label', i18n.t('shell.reportBug'));
+    reportLabels.push(row);
+    const glyph = el('span', 'nq-cc-cell-icon', row);
+    glyph.setAttribute('aria-hidden', 'true');
+    glyph.insertAdjacentHTML('beforeend', BUG_ICON);
+    const label = el('span', 'nq-cc-cell-label', row);
+    tNode(label, 'shell.reportShort');
+    row.addEventListener('click', () => {
+      // Close first: the sheet lands on top, and a menu left open underneath
+      // shows through its scrim.
+      setOpen(false);
+      const target = reportBug;
+      if (typeof target === 'function') target();
+      // Forward the brand: the sheet portals to body, so it cannot inherit the
+      // vars stamped on this root and has to be handed them.
+      else openReportBugSheet(document, i18n, options.theme ? { ...target, theme: target.theme ?? options.theme } : target, styleOpts);
+    });
+    reportCell = row;
+  }
+
+  // 4. More cell (hidden when nothing inside More is visible)
+  const moreCell = el('button', 'nq-cc-cell nq-cc-cell-more', strip);
+  moreCell.type = 'button';
+  const moreIcon = el('span', 'nq-cc-cell-icon', moreCell);
+  moreIcon.setAttribute('aria-hidden', 'true');
+  moreIcon.insertAdjacentHTML('beforeend', GEAR_ICON);
+  const moreLabel = el('span', 'nq-cc-cell-label', moreCell);
+  tNode(moreLabel, 'shell.more');
+  moreCell.addEventListener('click', () => openMore());
+
+  // ---- testnet footer (stays below the strip on main view) ------------------
+  el('div', 'nq-cc-divider nq-cc-net-divider', viewMain);
+  const netFooter = el('div', 'nq-cc-footer nq-cc-net-footer', viewMain);
+  const netGroup = el('span', 'nq-cc-net-group', netFooter);
+  const netLabel = el('span', undefined, netGroup);
+  tNode(netLabel, 'shell.network');
+  const badge = el('span', 'nq-cc-badge', netGroup);
+  badge.textContent = 'Testnet';
+
+  // ---- language sub-view ----------------------------------------------------
+  let langCloseTimer: number | undefined;
+  viewHeader(viewLang, 'shell.language', () => closeLang(true));
+  const langBack = viewLang.querySelector('.nq-cc-back') as HTMLButtonElement;
+  const langGridWrap = el('div', 'nq-cc-grid-wrap', viewLang);
   const langGrid = el('div', 'nq-cc-grid nq-cc-cols-2', langGridWrap);
   wireScrollFade(langGridWrap, langGrid);
   langGrid.setAttribute('role', 'listbox');
@@ -2029,16 +2222,35 @@ export function mountMiniWallet(
     name.textContent = nativeName(lang);
     card.addEventListener('click', () => {
       i18n.setLanguage(lang.id);
-      window.setTimeout(() => collapse(langAcc, langBody), 260);
+      if (langCloseTimer !== undefined) window.clearTimeout(langCloseTimer);
+      langCloseTimer = window.setTimeout(() => {
+        langCloseTimer = undefined;
+        if (!root.classList.contains('nq-cc-show-lang')) return;
+        if (langBack.hidden) setOpen(false);
+        else closeLang(true);
+      }, 260);
     });
     langCards.set(lang.id, card);
   }
 
+  function openLang(auto = false): void {
+    langBack.hidden = auto;
+    root.classList.add('nq-cc-show-lang');
+    if (!auto) langBack.focus();
+  }
+  function closeLang(returnFocus = true): void {
+    if (langCloseTimer !== undefined) { window.clearTimeout(langCloseTimer); langCloseTimer = undefined; }
+    root.classList.remove('nq-cc-show-lang');
+    if (returnFocus) langCell.focus();
+  }
+
   function renderLangValue(): void {
     const lang = langOf(i18n.getLanguage());
+    const name = nativeName(lang);
     langFlagSlot.textContent = '';
     langFlagSlot.appendChild(buildFlagHex(lang.flag, { size: 24 }));
-    langValue.textContent = nativeName(lang);
+    langValue.textContent = name;
+    langCell.setAttribute('aria-label', `${i18n.t('shell.language')}: ${name}`);
     for (const [id, card] of langCards) {
       const active = id === lang.id;
       card.classList.toggle('nq-cc-current', active);
@@ -2046,7 +2258,20 @@ export function mountMiniWallet(
     }
   }
 
-  // ---- fiat accordion (needs balance + fiat feed) ---------------------------
+  // ---- more sub-view --------------------------------------------------------
+  viewHeader(viewMore, 'shell.more', () => closeMore(true));
+  const moreBack = viewMore.querySelector('.nq-cc-back') as HTMLButtonElement;
+
+  function openMore(): void {
+    root.classList.add('nq-cc-show-more');
+    moreBack.focus();
+  }
+  function closeMore(returnFocus = true): void {
+    root.classList.remove('nq-cc-show-more');
+    if (returnFocus) moreCell.focus();
+  }
+
+  // ---- fiat accordion (inside More; needs fiat feed) ------------------------
   let fiatFlagSlot: HTMLElement | null = null;
   let fiatValue: HTMLElement | null = null;
   const fiatCards = new Map<string, HTMLButtonElement>();
@@ -2054,8 +2279,7 @@ export function mountMiniWallet(
     // With a balance the row belongs to the signed-in block and follows it.
     // Without one there is nothing to be signed in TO, so it is always visible.
     const gate = hasBalance ? ' nq-cc-when-connected' : '';
-    el('div', `nq-cc-divider${gate}`, viewMain);
-    const section = el('div', `nq-cc-section${gate}`, viewMain);
+    const section = el('div', `nq-cc-section${gate}`, viewMore);
     const acc = el('button', 'nq-cc-acc', section);
     acc.type = 'button';
     acc.setAttribute('aria-expanded', 'false');
@@ -2107,10 +2331,12 @@ export function mountMiniWallet(
     }
   }
 
-  // ---- Open in Nimiq Pay (hub only) ----------------------------------------
+  // ---- Open in Nimiq Pay (hub only, inside More) ----------------------------
+  const fiatDivider = hasFiat && options.openInPay
+    ? el('div', `nq-cc-divider nq-cc-when-hub${hasBalance ? ' nq-cc-when-connected' : ''}`, viewMore)
+    : null;
   if (options.openInPay) {
-    el('div', 'nq-cc-divider nq-cc-when-hub', viewMain);
-    const row = el('button', 'nq-cc-row nq-cc-when-hub', viewMain);
+    const row = el('button', 'nq-cc-row nq-cc-when-hub', viewMore);
     row.type = 'button';
     row.insertAdjacentHTML('beforeend', goldHex());
     const label = el('span', 'nq-cc-strong', row);
@@ -2122,50 +2348,19 @@ export function mountMiniWallet(
     });
   }
 
-  // ---- switch account, then Report a bug ------------------------------------
-  // ORDER (Andrew, 2026-08-22): switching accounts is something a person does;
-  // reporting a bug is something that happens to them. The frequent action sits
-  // above the rare one, and the rare one sits nearest Disconnect where the rest
-  // of the exits are.
-  //
-  // Resolved up here because the group's single divider depends on which of the
-  // two actually renders, and because installReportCapture has to run at MOUNT:
-  // by the time someone taps "Report a bug" the error they are reporting has
-  // already happened, and the console line that explains it is the one nobody
-  // can retype.
-  //
-  // Undefined means "derive one", not "no reporter" — see the option's docs and
-  // defaultReportBugRepo(). `false` is the opt-out.
-  const reportBug: ReportBugOptions | (() => void) | undefined =
-    options.reportBug === false ? undefined
-      : options.reportBug ?? defaultReportBug();
-  if (typeof reportBug === 'object' && reportBug.bot) {
-    installReportCapture(reportBug.bot.service ?? 'https://bot.nimiq.tech');
-  }
-  const showSwitch = !!wallet && !identity && options.switchAccount !== false;
-  // Rate this app: derived from the hostname like the reporter, and only with
-  // a wallet that can sign (identity accounts have no address to sign as).
-  const rateApp = wallet && !identity
-    ? resolveRateApp(options.rateApp, typeof window !== 'undefined' && window.location ? window.location.hostname : null)
+  // ---- menuRows, switch account, Rate this app (inside More) ----------------
+  const hasActionsAbove = hasFiat || !!options.openInPay;
+  const hasActions = menuRows.length > 0 || showSwitch || !!rateApp;
+  const actionsDivider = hasActionsAbove && hasActions
+    ? el(
+      'div',
+      `nq-cc-divider${rateApp || menuRows.some((m) => m.signedOut) ? '' : menuRows.length ? ' nq-cc-when-connected' : ' nq-cc-when-connected nq-cc-when-hub'}`,
+      viewMore,
+    )
     : null;
 
-  const menuRows = wallet && !identity ? options.menuRows ?? [] : [];
-
-  if (showSwitch || reportBug || rateApp || menuRows.length) {
-    // ONE divider for the pair, and it has to be gated as loosely as the group's
-    // most VISIBLE member. Report a bug carries no nq-cc-when-* gate (a bug on a
-    // signed-out page is still a bug), so with it present the divider is
-    // ungated. With only the switch row here it takes that row's gate, or a
-    // signed-out menu would show a rule with nothing under it.
-    // An app row is also there in Nimiq Pay, so it takes the gate off the Hub.
-    const gate = reportBug || rateApp ? ''
-      : menuRows.length ? ' nq-cc-when-connected'
-        : ' nq-cc-when-connected nq-cc-when-hub';
-    el('div', `nq-cc-divider${gate}`, viewMain);
-  }
-
   for (const item of menuRows) {
-    const row = el('button', 'nq-cc-row nq-cc-app-row nq-cc-when-connected', viewMain);
+    const row = el('button', `nq-cc-row nq-cc-app-row${item.signedOut ? '' : ' nq-cc-when-connected'}`, viewMore);
     row.type = 'button';
     const glyph = el('span', 'nq-cc-cashlink-slot', row);
     glyph.setAttribute('aria-hidden', 'true');
@@ -2187,11 +2382,9 @@ export function mountMiniWallet(
   //
   // Hub only. Inside Nimiq Pay the account is the host wallet's, not ours.
   if (showSwitch) {
-    const switchRow = el('button', 'nq-cc-row nq-cc-when-connected nq-cc-when-hub', viewMain);
+    const switchRow = el('button', 'nq-cc-row nq-cc-switch nq-cc-when-connected nq-cc-when-hub', viewMore);
     switchRow.type = 'button';
-    // Same glyph slot every other row uses. Without it this row's label starts
-    // where the others' ICONS start, so it hangs ~20px left of Report a bug and
-    // the cashlink row and the column reads as broken.
+    // Same glyph slot every other row uses so the label column stays aligned.
     const switchGlyph = el('span', 'nq-cc-cashlink-slot', switchRow);
     switchGlyph.insertAdjacentHTML('beforeend', SWITCH_ICON);
     const switchLabel = el('span', 'nq-cc-strong', switchRow);
@@ -2200,9 +2393,7 @@ export function mountMiniWallet(
       setOpen(false);
       try {
         // Cancelling the Hub picker resolves null and MUST be a no-op: the
-        // current account stays connected. Treating it as a disconnect would
-        // make an exploratory tap destructive, and this row sits two lines above
-        // the actual Disconnect.
+        // current account stays connected.
         await wallet!.connect();
       } catch {
         /* the picker was dismissed, or the popup was blocked. Either way the
@@ -2211,11 +2402,10 @@ export function mountMiniWallet(
     });
   }
 
-  // Rate this app sits DIRECTLY above Report a bug (the approved mock). No
-  // nq-cc-when-* gate: signed out, Send asks for a wallet instead of the row
+  // No nq-cc-when-* gate: signed out, Send asks for a wallet instead of the row
   // vanishing, and inside Nimiq Pay the ambient account signs.
   if (rateApp) {
-    const row = el('button', 'nq-cc-row nq-cc-rate', viewMain);
+    const row = el('button', 'nq-cc-row nq-cc-rate', viewMore);
     row.type = 'button';
     const glyph = el('span', 'nq-cc-cashlink-slot', row);
     glyph.insertAdjacentHTML('beforeend', STAR_ICON);
@@ -2227,89 +2417,35 @@ export function mountMiniWallet(
     });
   }
 
-  // No nq-cc-when-* gate: unlike the wallet rows above, this one is about the
-  // PAGE, not the account, so it shows connected or not, hub or mini-app.
-  if (reportBug) {
-    const row = el('button', 'nq-cc-row nq-cc-report', viewMain);
-    row.type = 'button';
-    const glyph = el('span', 'nq-cc-cashlink-slot', row);
-    glyph.insertAdjacentHTML('beforeend', BUG_ICON);
-    const label = el('span', 'nq-cc-strong', row);
-    tNode(label, 'shell.reportBug');
-    row.addEventListener('click', () => {
-      // Close first: the sheet lands on top, and a menu left open underneath
-      // shows through its scrim.
-      setOpen(false);
-      const target = reportBug;
-      if (typeof target === 'function') target();
-      // Forward the brand: the sheet portals to body, so it cannot inherit the
-      // vars stamped on this root and has to be handed them.
-      else openReportBugSheet(document, i18n, options.theme ? { ...target, theme: target.theme ?? options.theme } : target, styleOpts);
-    });
-  }
-
-  // ---- footer ---------------------------------------------------------------
-  el('div', 'nq-cc-divider nq-cc-footer-divider', viewMain);
-  const footer = el('div', 'nq-cc-footer', viewMain);
-  const disconnectBtn = el('button', 'nq-cc-disconnect nq-cc-when-connected nq-cc-when-hub', footer);
+  // ---- Disconnect footer (inside More) --------------------------------------
+  const moreFooterDivider = el('div', 'nq-cc-divider nq-cc-footer-divider nq-cc-when-connected nq-cc-when-hub', viewMore);
+  const moreFooter = el('div', 'nq-cc-footer nq-cc-more-footer nq-cc-when-connected nq-cc-when-hub', viewMore);
+  const disconnectBtn = el('button', 'nq-cc-disconnect nq-cc-when-connected nq-cc-when-hub', moreFooter);
   disconnectBtn.type = 'button';
   tNode(disconnectBtn, 'shell.disconnect');
   disconnectBtn.addEventListener('click', () => {
     wallet?.disconnect();
     setOpen(false);
   });
-  const netGroup = el('span', 'nq-cc-net-group', footer);
-  const netLabel = el('span', undefined, netGroup);
-  tNode(netLabel, 'shell.network');
-  const badge = el('span', 'nq-cc-badge', netGroup);
-  badge.textContent = 'Testnet';
 
-  /** A sub-view header: a back CHEVRON on the left, the view's name centred.
-   *
-   *  The name used to BE the back button ("< Send"), which asked the one
-   *  control on the screen to mean two things at once, and the one it looked
-   *  like was "send". A title is not an action. The chevron is the action, the
-   *  centred name says where you are, and the two stop competing.
-   *
-   *  Three columns rather than a flex row: the title is centred in the CARD, so
-   *  it does not shift by the width of the chevron beside it. */
-  function viewHeader(parent: HTMLElement, titleKey: string, onBack: () => void): HTMLElement {
-    const head = el('div', 'nq-cc-view-head', parent);
-    const btn = el('button', 'nq-cc-back', head);
-    btn.type = 'button';
-    btn.setAttribute('aria-label', i18n.t('shell.back'));
-    btn.insertAdjacentHTML('beforeend', ARROW_BACK);
-    const title = el('span', 'nq-cc-view-title', head);
-    tNode(title, titleKey);
-    btn.addEventListener('click', onBack);
-    // The i18n subscription retranslates tNode content, but an aria-label is an
-    // attribute and is not one of those nodes.
-    backLabels.push(btn);
-    // The third grid column was reserved for symmetry and held nothing. The
-    // wallet gives its sheets both escapes because they are not the same one:
-    // back steps up a level, the X dismisses the menu outright. Leaving a view
-    // you opened by mistake took two taps before this.
-    const shut = el('button', 'nq-cc-shut', head);
-    shut.type = 'button';
-    shut.setAttribute('aria-label', i18n.t('shell.close'));
-    // The glyph lives inside a disc span rather than straight in the button:
-    // the button owns the 34px hit area and the disc owns the 26px mark.
-    const disc = el('span', 'nq-cc-shut-disc', shut);
-    disc.insertAdjacentHTML('beforeend', CROSS);
-    shut.addEventListener('click', () => setOpen(false));
-    shutLabels.push(shut);
-    return title;
+  function syncMore(): void {
+    const isHub = root.dataset.mode !== 'miniapp';
+    const connected = root.hasAttribute('data-connected');
+    const fiatVisible = hasFiat && (!hasBalance || connected);
+    const openInPayVisible = !!options.openInPay && isHub;
+    const menuRowsVisible = menuRows.some((m) => connected || m.signedOut);
+    const switchVisible = showSwitch && connected && isHub;
+    const rateVisible = !!rateApp;
+    const disconnectVisible = !!wallet && connected && isHub;
+    const anyActions = menuRowsVisible || switchVisible || rateVisible;
+    const anyAboveDisconnect = fiatVisible || openInPayVisible || anyActions;
+
+    moreCell.hidden = !(anyAboveDisconnect || disconnectVisible);
+    if (fiatDivider) fiatDivider.hidden = !(fiatVisible && openInPayVisible);
+    if (actionsDivider) actionsDivider.hidden = !((fiatVisible || openInPayVisible) && anyActions);
+    moreFooterDivider.hidden = !(anyAboveDisconnect && disconnectVisible);
+    moreFooter.hidden = !disconnectVisible;
   }
-  const backLabels: HTMLElement[] = [];
-  const shutLabels: HTMLElement[] = [];
-  // A placeholder is an attribute, so the i18n subscription's tNode pass does
-  // not reach it either.
-  const messageLabels: HTMLInputElement[] = [];
-  const amountLabels: HTMLInputElement[] = [];
-  // Declared up here with its siblings, not next to the sheet it belongs to:
-  // the receive footer pushes into it BEFORE that sheet is built, and a const
-  // read from its own temporal dead zone throws at mount.
-  const qrLabels: HTMLElement[] = [];
 
   // ---- transaction history ------------------------------------------------
   // Its recent rows land at the END of the wallet block, under the action bar;
@@ -3303,7 +3439,6 @@ export function mountMiniWallet(
     body.classList.remove('nq-cc-open');
     acc.setAttribute('aria-expanded', 'false');
   }
-  wireAccordion(langAcc, langBody);
 
   // ---- balance --------------------------------------------------------------
   let balanceFetchedAt = 0;
@@ -3429,6 +3564,10 @@ export function mountMiniWallet(
     face.setAttribute('aria-expanded', String(open));
     faceFlag.setAttribute('aria-expanded', String(open));
     if (open) {
+      syncDark();
+      syncMore();
+      if (!darkCell && !reportCell && moreCell.hidden) openLang(true);
+      else langBack.hidden = false;
       clampMenu();
       window.addEventListener('resize', clampMenu);
       document.addEventListener('click', onDocClick, true);
@@ -3442,11 +3581,14 @@ export function mountMiniWallet(
       void evmSection?.refresh();
     } else {
       history?.close();
+      if (langCloseTimer !== undefined) { window.clearTimeout(langCloseTimer); langCloseTimer = undefined; }
       root.classList.remove('nq-cc-show-receive');
       root.classList.remove('nq-cc-show-qr');
       root.classList.remove('nq-cc-show-request');
       root.classList.remove('nq-cc-show-sendto');
       root.classList.remove('nq-cc-show-send');
+      root.classList.remove('nq-cc-show-lang');
+      root.classList.remove('nq-cc-show-more');
       window.removeEventListener('resize', clampMenu);
       document.removeEventListener('click', onDocClick, true);
       document.removeEventListener('keydown', onKeydown);
@@ -3469,6 +3611,8 @@ export function mountMiniWallet(
   renderFaceFlag();
   renderLangValue();
   renderFiatValue();
+  syncDark();
+  syncMore();
   // Announce the restored/default ticker so a host renders in the right currency
   // on first paint, rather than flashing USD until the visitor touches the menu.
   if (hasFiat) options.fiat!.onChange?.(fiatTicker);
@@ -3515,6 +3659,9 @@ export function mountMiniWallet(
     // thing that reveals the view without repainting it.
     dropReceive();
     if (!keepSendOpen) closeSend();
+    if (langCloseTimer !== undefined) { window.clearTimeout(langCloseTimer); langCloseTimer = undefined; }
+    root.classList.remove('nq-cc-show-lang');
+    root.classList.remove('nq-cc-show-more');
   }
 
   function applyAccountChange(opts: { forceReset?: boolean; keepSendOpen?: boolean; fromNullTimer?: boolean } = {}): void {
@@ -3534,6 +3681,7 @@ export function mountMiniWallet(
         }, NULL_CLOSE_DELAY_MS);
       }
       renderFace();
+      syncMore();
       balanceStack.hidden = true;
       balanceStaked.hidden = true;
       return;
@@ -3557,6 +3705,7 @@ export function mountMiniWallet(
       }
     }
     renderFace();
+    syncMore();
     if (wallet.account) { renderWalletBlock(); void refreshBalance(true); }
     else { balanceStack.hidden = true; balanceStaked.hidden = true; }
   }
@@ -3579,6 +3728,7 @@ export function mountMiniWallet(
     for (const btn of backLabels) btn.setAttribute('aria-label', i18n.t('shell.back'));
     for (const btn of shutLabels) btn.setAttribute('aria-label', i18n.t('shell.close'));
     for (const btn of qrLabels) btn.setAttribute('aria-label', i18n.t('shell.showQr'));
+    for (const btn of reportLabels) btn.setAttribute('aria-label', i18n.t('shell.reportBug'));
     for (const f of messageLabels) f.placeholder = i18n.t('shell.publicMessage');
     for (const f of amountLabels) f.setAttribute('aria-label', i18n.t('shell.amount'));
     renderLangValue();
@@ -3603,6 +3753,7 @@ export function mountMiniWallet(
       destroyed = true;
       window.clearTimeout(sentCloseTimer);
       sentCloseTimer = undefined;
+      if (langCloseTimer !== undefined) { clearTimeout(langCloseTimer); langCloseTimer = undefined; }
       clearNullCloseTimer();
       unsubWallet();
       unsubLang();

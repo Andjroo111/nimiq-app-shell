@@ -134,11 +134,11 @@ describe('signed out of EVM', () => {
     expect(soon.map((r) => r.querySelector('.nq-cc-evm-pill')?.textContent)).toEqual(['Soon', 'Soon']);
     expect(soon.every((r) => r.querySelector('img') === null)).toBe(true);
 
-    // In the menu between the Nimiq connect and the language picker.
+    // In the menu between the Nimiq connect and the icon strip.
     const kids = [...host.querySelector('.nq-cc-view-main')!.children];
     const at = (sel: string) => kids.findIndex((k) => k.matches(sel));
     expect(at('.nq-cc-evm')).toBeGreaterThan(at('.nq-cc-when-out'));
-    expect(at('.nq-cc-evm')).toBeLessThan(kids.findIndex((k) => k.querySelector('.nq-cc-acc') !== null));
+    expect(at('.nq-cc-evm')).toBeLessThan(at('.nq-cc-strip'));
     expect(all('.nq-al-row')).toHaveLength(0);
   });
 

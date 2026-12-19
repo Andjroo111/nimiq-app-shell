@@ -25,8 +25,8 @@ describe('menu: one icon column, one label column, solid glyphs', () => {
     expect(corner).toContain('.nq-cc-rate .nq-cc-cashlink-slot svg { width:16px; height:16px; }');
   });
 
-  test('the bug is drawn 16px tall', () => {
-    expect(corner).toContain('.nq-cc-report .nq-cc-cashlink-slot svg { width:17.3px; height:16px; }');
+  test('the bug is drawn about 18px in the strip cell', () => {
+    expect(corner).toContain('.nq-cc-cell-report .nq-cc-cell-icon svg { width:18.9px; height:17.5px; }');
   });
 
   test('the wallet card is the solid duotone card, striped with no id to collide across rows', () => {

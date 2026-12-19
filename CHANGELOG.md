@@ -3,6 +3,18 @@
 Started at v0.35.0. Earlier releases are in the git log (`release:` commits) and in
 docs/NEXT-SESSION.md.
 
+## v0.43.0
+
+| Change | What it does for an app |
+|---|---|
+| Short mini wallet menu with an icon strip | Everything below the wallet sections moves into one bottom icon strip (Language, optional Dark switch, Report, More) and two sub-views (Language and More). On testnet, the Network / Testnet badge stays below the strip on the main view. Language-only and Nimiq Pay menus with Language as the only visible cell open straight to the language grid with its back button hidden. |
+| `darkMode` option | Pass `darkMode: { isDark, onToggle }` to show the Dark switch (`role="switch"`) in the icon strip. It re-reads `isDark()` on mount, on menu open, and after each tap, and leaves the menu open. |
+| More sub-view | Holds Show amounts in, Open in Nimiq Pay, host `menuRows`, Switch account, Rate this app, and Disconnect. The More cell hides whenever nothing inside More is visible in the current state and updates on every account change. |
+| `signedOut` on a `menuRows` row | The row also shows while no wallet is connected. Default stays connected only. |
+| Icon weight (Andrew, 2026-12-19) | The Switch account outline is thicker, and app row icons draw at the star's 16px height, so every glyph in the strip and in More carries about the same weight. |
+| Migration note | Hosts that insert their own rows into `.nq-cc-view-main` or look up `.nq-cc-acc` must move to `menuRows` and `darkMode`. |
+| New locale keys | `shell.dark`, `shell.more`, and `shell.reportShort` added to all 13 shipped locales. |
+
 ## v0.42.1
 
 | Change | What it does for an app |
