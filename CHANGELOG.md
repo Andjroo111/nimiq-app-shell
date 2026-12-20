@@ -3,10 +3,11 @@
 Started at v0.35.0. Earlier releases are in the git log (`release:` commits) and in
 docs/NEXT-SESSION.md.
 
-## Unreleased
+## v0.43.2
 
 | Change | What it does for an app |
 |---|---|
+| The menu paints whole on Android Chrome | The default menu shadow blurs 20px, not 28px. At 28px, Android Chrome 133 and the MetaMask WebView painted a second icon strip over a sticky header and left the middle see-through. A host that sets `--nq-cc-menu-shadow` keeps its own value. |
 | Empty `txHash` note | From the Hub, a send result with an empty `txHash` and no `serializedTx` means not confirmed: tell the user to check their history before sending again. It never means sent and never means not sent. With `serializedTx` set, the send went out. |
 
 ## v0.43.1

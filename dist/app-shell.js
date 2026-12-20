@@ -1015,7 +1015,9 @@ button.nq-cc-evm-row:disabled .nq-cc-evm-pill { opacity:.6; }
   max-height:calc(100vh - 96px); max-height:calc(100dvh - 96px);
   overflow-y:auto; overscroll-behavior:contain;
   background:var(--nq-cc-menu-bg, #fff); border:var(--nq-cc-menu-border, none); border-radius:10px;
-  box-shadow:var(--nq-cc-menu-shadow, 0 4px 28px rgba(0,0,0,.16));
+  /* 20px blur, not 28: Android Chrome 133 painted the 28px-blur menu inside the sticky
+     header with a second icon strip and a see-through middle (MetaMask WebView too). */
+  box-shadow:var(--nq-cc-menu-shadow, 0 4px 20px rgba(0,0,0,.16));
   color:var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348)); text-align:left; }
 .nq-cc-menu[hidden] { display:none; }
 .nq-cc-divider { height:1px; margin:6px 4px; background:var(--nq-cc-menu-line, rgba(31,35,72,.08)); }
