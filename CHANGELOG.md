@@ -7,6 +7,7 @@ docs/NEXT-SESSION.md.
 
 | Change | What it does for an app |
 |---|---|
+| Member level and pool yield read from nimiq.cool | `COOL_API_BASE` is `https://nimiq.cool`, not the Fly origin, which answers 403 once cool locks it. Without this bump, every member reads level 0 (the full fee) and the yield shows nothing after the lock. A site that passes its own `base` keeps it. |
 | The menu paints whole on Android Chrome | The default menu shadow blurs 20px, not 28px. At 28px, Android Chrome 133 and the MetaMask WebView painted a second icon strip over a sticky header and left the middle see-through. A host that sets `--nq-cc-menu-shadow` keeps its own value. |
 | Empty `txHash` note | From the Hub, a send result with an empty `txHash` and no `serializedTx` means not confirmed: tell the user to check their history before sending again. It never means sent and never means not sent. With `serializedTx` set, the send went out; an app that uses `payThenConfirm` returns `result.txHash || result.serializedTx` from `send`, or it reads that sent payment as pending. |
 
