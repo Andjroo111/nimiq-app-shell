@@ -3221,6 +3221,82 @@ describe('unknown-outcome wording, Hub cases, memory warning, empty answers, and
       } finally { for (const o of others) o.destroy(); m.destroy(); }
     });
 
+    test('a second menu mounted before the payment is blocked from sending again while the first is pending', async () => {
+      const d = deferred();
+      const m = mountHub({ checkout: () => d.promise });
+      const second = m.mountSecond();
+      try {
+        // Mount the second menu before Send is tapped on the first.
+        m.openSendTo(B, '2');
+        m.button().click();
+        await settle();
+
+        expect(m.button().textContent).toBe('Sending');
+        expect(m.getCheckoutCalls()).toBe(1);
+
+        // Open Send on the pre-mounted second menu, fill it, and tap Send confirm.
+        (second.el.querySelector('.nq-cc-send') as HTMLElement).click();
+        const addrField = second.el.querySelector('.nq-cc-addr-input') as HTMLTextAreaElement;
+        addrField.value = B;
+        addrField.dispatchEvent(new m.w.Event('input', { bubbles: true }) as unknown as Event);
+        const amount = second.el.querySelector('.nq-cc-view-send .nq-cc-amount-row .nq-cc-input') as HTMLInputElement;
+        amount.value = '2';
+        amount.dispatchEvent(new m.w.Event('input', { bubbles: true }) as unknown as Event);
+        const secondConfirm = second.el.querySelector('.nq-cc-send-confirm') as HTMLButtonElement;
+        expect(secondConfirm.disabled).toBe(false);
+        secondConfirm.click();
+        await settle();
+
+        expect(m.getCheckoutCalls()).toBe(1);
+        d.resolve({ serializedTx: 'ser', hash: 'a'.repeat(64) });
+        await settle();
+      } finally {
+        second.destroy();
+        m.destroy();
+      }
+    });
+
+    test('destroy removes a mount from payGuard.mounts so it is never told the outcome', async () => {
+      const d = deferred();
+      const m = mountHub({ checkout: () => d.promise });
+      const a = m.mountSecond();
+      const b = m.mountSecond();
+      try {
+        // Start a payment in A while B is mounted after A.
+        (a.el.querySelector('.nq-cc-send') as HTMLElement).click();
+        const addrField = a.el.querySelector('.nq-cc-addr-input') as HTMLTextAreaElement;
+        addrField.value = B;
+        addrField.dispatchEvent(new m.w.Event('input', { bubbles: true }) as unknown as Event);
+        const amount = a.el.querySelector('.nq-cc-view-send .nq-cc-amount-row .nq-cc-input') as HTMLInputElement;
+        amount.value = '2';
+        amount.dispatchEvent(new m.w.Event('input', { bubbles: true }) as unknown as Event);
+        (a.el.querySelector('.nq-cc-send-confirm') as HTMLButtonElement).click();
+        await settle();
+
+        // Capture B's elements before destroy() detaches its root.
+        const bMenu = b.el.querySelector('.nq-cc-menu') as HTMLElement;
+        const bRoot = b.el.querySelector('.nq-cc') as HTMLElement;
+        const bViewSend = b.el.querySelector('.nq-cc-view-send') as HTMLElement;
+
+        // Destroy B first, then A; m remains the newest live mount.
+        b.destroy();
+        a.destroy();
+        d.reject('Connection was closed');
+        await settle();
+
+        expect(bMenu.hidden).toBe(true);
+        expect(bRoot.classList.contains('nq-cc-show-send')).toBe(false);
+        expect(bViewSend.classList.contains('nq-cc-sent')).toBe(false);
+        expect((m.host.querySelector('.nq-cc-menu') as HTMLElement).hidden).toBe(false);
+        expect(m.root().classList.contains('nq-cc-show-send')).toBe(true);
+        expect(m.pendingLabel().textContent).toBe(UNCONFIRMED);
+      } finally {
+        b.destroy();
+        a.destroy();
+        m.destroy();
+      }
+    });
+
     test('an unknown answer opens the new menu when nobody is on the sheet', async () => {
       const d = deferred();
       const m = mountHub({ checkout: () => d.promise });
