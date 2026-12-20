@@ -7,7 +7,7 @@ docs/NEXT-SESSION.md.
 
 | Change | What it does for an app |
 |---|---|
-| Empty `txHash` note | An empty `txHash` from a send means not confirmed, check your history; it never means sent and never means not sent. |
+| Empty `txHash` note | From the Hub, a send result with an empty `txHash` and no `serializedTx` means not confirmed: tell the user to check their history before sending again. It never means sent and never means not sent. With `serializedTx` set, the send went out. |
 
 ## v0.43.1
 
