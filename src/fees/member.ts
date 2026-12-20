@@ -12,9 +12,10 @@
 
 import { levelForStake, MEMBER_WINDOW_DAYS, type MemberLevel } from './rule';
 
-/** nimiq.cool's Fly origin. The apex sits behind Cloudflare Access until /api/*
- *  is bypassed there; pass `base` to point elsewhere. */
-export const COOL_API_BASE = 'https://nimiq-cool.fly.dev';
+/** nimiq.cool's public apex: Cloudflare Access bypasses /api/* there with CORS
+ *  open. Not the Fly origin: nimiq-cool.fly.dev answers 403 once cool locks its
+ *  origin, and every member would then read level 0. Pass `base` to point elsewhere. */
+export const COOL_API_BASE = 'https://nimiq.cool';
 
 export interface MemberStanding {
   level: MemberLevel;
