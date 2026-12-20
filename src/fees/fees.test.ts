@@ -114,3 +114,17 @@ describe('fee table', () => {
     expect(host.children.length).toBe(0);
   });
 });
+
+describe('cool API default base', () => {
+  test('level and pool reads go to the nimiq.cool apex, never the Fly origin', async () => {
+    // The Fly origin answers 403 once cool locks it; a member would then read level 0.
+    const urls: string[] = [];
+    const f = (async (u: string) => { urls.push(u); return json({}); }) as unknown as typeof fetch;
+    await createMemberLevelReader({ fetchImpl: f }).read(ME);
+    await readNetworkYieldBps({ fetchImpl: f });
+    expect(urls).toEqual([
+      `https://nimiq.cool/api/level/${ME.replace(/\s+/g, '')}`,
+      'https://nimiq.cool/api/pool',
+    ]);
+  });
+});
