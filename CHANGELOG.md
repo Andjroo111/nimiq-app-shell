@@ -3,6 +3,12 @@
 Started at v0.35.0. Earlier releases are in the git log (`release:` commits) and in
 docs/NEXT-SESSION.md.
 
+## Unreleased
+
+| Change | What it does for an app |
+|---|---|
+| Empty `txHash` note | An empty `txHash` from a send means not confirmed, check your history; it never means sent and never means not sent. |
+
 ## v0.43.1
 
 | Change | What it does for an app |
