@@ -71,6 +71,48 @@ describe('member level read', () => {
   test('a level the stake does not support is lowered to what the stake earns', () => {
     expect(parseMemberStanding({ ...ok, level: 2, minStakeLuna: 5 * NIM })!.level).toBe(0);
   });
+
+  test('a body for another address, or none when one is expected, is null', () => {
+    const OTHER = 'NQ07 0000 0000 0000 0000 0000 0000 0000 0000';
+    expect(parseMemberStanding(ok, ME.replace(/ /g, '').toLowerCase(), 1)).not.toBeNull();
+    expect(parseMemberStanding({ ...ok, address: OTHER }, ME, 1)).toBeNull();
+    const { address: _a, ...noAddress } = ok;
+    expect(parseMemberStanding(noAddress, ME, 1)).toBeNull();
+    expect(parseMemberStanding(noAddress, undefined, 1)).not.toBeNull();
+    expect(parseMemberStanding(ok, 0 as unknown as string, 1)).toBeNull();
+    expect(parseMemberStanding({ ...ok, address: '   ' }, '', 1)).toBeNull();
+  });
+
+  test('the reader drops a reply for a different address', async () => {
+    const r = createMemberLevelReader({ fetchImpl: (async () => json({ ...ok, address: 'NQ07 0000 0000 0000 0000 0000 0000 0000 0000' })) as unknown as typeof fetch });
+    expect((await r.read(ME)).level).toBe(0);
+  });
+
+  test('minStakeLuna must be a non-negative safe integer', () => {
+    expect(parseMemberStanding({ ...ok, minStakeLuna: 2_000_000 * NIM + 0.5 }, ME, 1)).toBeNull();
+    expect(parseMemberStanding({ ...ok, minStakeLuna: 2 ** 53 }, ME, 1)).toBeNull();
+    expect(parseMemberStanding({ ...ok, minStakeLuna: -1 }, ME, 1)).toBeNull();
+  });
+
+  test('windowDays shorter than 7, fractional or not finite is null; missing is 7', () => {
+    expect(parseMemberStanding({ ...ok, windowDays: 3 }, ME, 1)).toBeNull();
+    expect(parseMemberStanding({ ...ok, windowDays: 7.5 }, ME, 1)).toBeNull();
+    expect(parseMemberStanding({ ...ok, windowDays: Infinity }, ME, 1)).toBeNull();
+    expect(parseMemberStanding({ ...ok, windowDays: '7' }, ME, 1)).toBeNull();
+    expect(parseMemberStanding({ ...ok, windowDays: 30 }, ME, 1)!.windowDays).toBe(30);
+    const { windowDays: _w, ...noWindow } = ok;
+    expect(parseMemberStanding(noWindow, ME, 1)!.windowDays).toBe(7);
+  });
+
+  test('asOf must be a number no more than 5 minutes ahead', () => {
+    const now = 1_000_000_000_000;
+    expect(parseMemberStanding({ ...ok, asOf: '1' }, ME, now)).toBeNull();
+    expect(parseMemberStanding({ ...ok, asOf: now + 5 * 60_000 + 1 }, ME, now)).toBeNull();
+    expect(parseMemberStanding({ ...ok, asOf: now + 5 * 60_000 }, ME, now)!.asOf).toBe(now + 5 * 60_000);
+    const { asOf: _t, ...noAsOf } = ok;
+    expect(parseMemberStanding(noAsOf, ME, now)!.asOf).toBeNull();
+    expect(parseMemberStanding({ ...ok, asOf: 9_999_999_999_999 }, ME, Number.NaN)).toBeNull();
+  });
 });
 
 describe('yield', () => {

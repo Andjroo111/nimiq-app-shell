@@ -42,21 +42,43 @@ export interface MemberLevelReader {
 const NONE: MemberStanding = { level: 0, minStakeLuna: 0, windowDays: MEMBER_WINDOW_DAYS, asOf: null };
 
 const compact = (a: string): string => a.replace(/\s+/g, '').toUpperCase();
+const ADDRESS = /^NQ[0-9]{2}[0-9A-Z]{32}$/;
 
-/** Parse Cool's body. Anything off-shape is null, and the caller reads level 0. */
-export function parseMemberStanding(body: unknown): MemberStanding | null {
+/** Cool's asOf may run ahead of this clock by this much; a reply stamped
+ *  further ahead comes from a broken clock or a forged body, so it is not trusted. */
+const AS_OF_SKEW_MS = 5 * 60_000;
+
+/** Parse Cool's body. Anything off-shape is null, and the caller reads level 0.
+ *  With `expectedAddress`, a body for any other address is null too. */
+export function parseMemberStanding(body: unknown, expectedAddress?: string, now: number = Date.now()): MemberStanding | null {
   if (!body || typeof body !== 'object') return null;
   const b = body as Record<string, unknown>;
   if (b.ok !== true) return null;
+  if (expectedAddress !== undefined) {
+    // A non-string here (e.g. an index from .map) is a caller mistake: null, not a throw.
+    if (typeof expectedAddress !== 'string' || !ADDRESS.test(compact(expectedAddress))) return null;
+    if (typeof b.address !== 'string' || compact(b.address) !== compact(expectedAddress)) return null;
+  }
   const level = b.level;
   if (level !== 0 && level !== 1 && level !== 2) return null;
-  const min = typeof b.minStakeLuna === 'number' && Number.isFinite(b.minStakeLuna) && b.minStakeLuna >= 0 ? b.minStakeLuna : null;
-  if (min === null) return null;
+  const min = b.minStakeLuna;
+  if (typeof min !== 'number' || !Number.isSafeInteger(min) || min < 0) return null;
   // The level must agree with the stake it is built on. A server that says 2
   // over a 5 NIM stake is wrong, and the lower of the two is the safe reading.
   const level2 = Math.min(level, levelForStake(min)) as MemberLevel;
-  const windowDays = typeof b.windowDays === 'number' && b.windowDays > 0 ? b.windowDays : MEMBER_WINDOW_DAYS;
-  const asOf = typeof b.asOf === 'number' && Number.isFinite(b.asOf) ? b.asOf : null;
+  // A shorter window is a looser minimum, so it cannot earn the discount.
+  let windowDays = MEMBER_WINDOW_DAYS;
+  if (b.windowDays !== undefined) {
+    if (typeof b.windowDays !== 'number' || !Number.isInteger(b.windowDays) || b.windowDays < MEMBER_WINDOW_DAYS) return null;
+    windowDays = b.windowDays;
+  }
+  let asOf: number | null = null;
+  if (b.asOf !== undefined) {
+    if (typeof b.asOf !== 'number' || !Number.isFinite(b.asOf)) return null;
+    // A broken clock cannot vouch for the stamp.
+    if (!Number.isFinite(now) || b.asOf > now + AS_OF_SKEW_MS) return null;
+    asOf = b.asOf;
+  }
   return { level: level2, minStakeLuna: min, windowDays, asOf };
 }
 
@@ -78,7 +100,7 @@ export function createMemberLevelReader(o: MemberLevelReaderOptions = {}): Membe
         ...(ctl ? { signal: ctl.signal } : {}),
       });
       if (!res.ok) return NONE;
-      const v = parseMemberStanding(await res.json());
+      const v = parseMemberStanding(await res.json(), key, now());
       if (!v) return NONE;
       cache.set(key, { at: now(), v });
       return v;
@@ -92,7 +114,7 @@ export function createMemberLevelReader(o: MemberLevelReaderOptions = {}): Membe
   return {
     read(address: string): Promise<MemberStanding> {
       const key = compact(address ?? '');
-      if (!/^NQ[0-9]{2}[0-9A-Z]{32}$/.test(key)) return Promise.resolve(NONE);
+      if (!ADDRESS.test(key)) return Promise.resolve(NONE);
       const hit = cache.get(key);
       if (hit && now() - hit.at < ttl) return Promise.resolve(hit.v);
       const running = inflight.get(key);

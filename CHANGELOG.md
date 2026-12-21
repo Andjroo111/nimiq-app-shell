@@ -3,6 +3,12 @@
 Started at v0.35.0. Earlier releases are in the git log (`release:` commits) and in
 docs/NEXT-SESSION.md.
 
+## Unreleased
+
+| Change | What it does for an app |
+|---|---|
+| Stricter member level reads | A level reply from nimiq.cool now counts only when its `address` matches the one asked for, `minStakeLuna` is a whole luna amount, `windowDays` (when sent) is a whole 7 or more, and `asOf` (when sent) is a number no more than 5 minutes ahead. Anything else, including `null` for either field, reads as level 0, the full fee. A missing `windowDays` still reads as 7 and a missing `asOf` as unknown. `parseMemberStanding(body, expectedAddress?, now?)` checks the address only when `expectedAddress` is passed (the reader always passes it), so it no longer works as a bare `.map` callback: write `bodies.map((b) => parseMemberStanding(b))`. |
+
 ## v0.43.2
 
 | Change | What it does for an app |
