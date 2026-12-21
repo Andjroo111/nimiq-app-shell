@@ -54,7 +54,8 @@ export function parseMemberStanding(body: unknown, expectedAddress?: string, now
   const b = body as Record<string, unknown>;
   if (b.ok !== true) return null;
   if (expectedAddress !== undefined) {
-    if (typeof b.address !== 'string' || compact(b.address) !== compact(expectedAddress)) return null;
+    // A non-string here (e.g. an index from .map) is a caller mistake: null, not a throw.
+    if (typeof expectedAddress !== 'string' || typeof b.address !== 'string' || compact(b.address) !== compact(expectedAddress)) return null;
   }
   const level = b.level;
   if (level !== 0 && level !== 1 && level !== 2) return null;
@@ -72,7 +73,8 @@ export function parseMemberStanding(body: unknown, expectedAddress?: string, now
   let asOf: number | null = null;
   if (b.asOf !== undefined) {
     if (typeof b.asOf !== 'number' || !Number.isFinite(b.asOf)) return null;
-    if (b.asOf > now + AS_OF_SKEW_MS) return null;
+    // A broken clock cannot vouch for the stamp.
+    if (!Number.isFinite(now) || b.asOf > now + AS_OF_SKEW_MS) return null;
     asOf = b.asOf;
   }
   return { level: level2, minStakeLuna: min, windowDays, asOf };
