@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'bun:test';
-import { bumpReadmeText, gateLeftovers, headingDash, localLintUrl, repointScript, stageable, untrackedSet } from './bump-repo';
+import { bumpReadmeText, gateLeftovers, headingDash, isBumpOutput, localLintUrl, repointScript, stageable, untrackedSet } from './bump-repo';
 import { changelogEntry } from './bump-text';
 
 describe('what a bump commits', () => {
   // The v0.43.2 run: party's test gate wrote test-results/.last-run.json and
   // `git add -A` put it in the PR.
-  const atStart = untrackedSet('notes/scratch.md\n');
-  const beforeGates = untrackedSet('notes/scratch.md\nvendor/nimiq-app-shell-0.43.2.tgz\nvendor/nimiq-app-shell-0.43.2.tgz.sha256\n');
-  const afterGates = untrackedSet([...beforeGates, 'test-results/.last-run.json'].join('\n'));
+  const atStart = untrackedSet('notes/scratch.md\0');
+  const beforeGates = untrackedSet('notes/scratch.md\0vendor/nimiq-app-shell-0.43.2.tgz\0vendor/nimiq-app-shell-0.43.2.tgz.sha256\0');
+  const afterGates = untrackedSet([...beforeGates, 'test-results/.last-run.json'].join('\0'));
 
   test('the new vendored tarball and its sha256 are staged', () => {
     expect(stageable(atStart, beforeGates)).toEqual([
@@ -23,6 +23,32 @@ describe('what a bump commits', () => {
   test('what the gates wrote is not staged, and is reported', () => {
     expect(stageable(atStart, beforeGates)).not.toContain('test-results/.last-run.json');
     expect(gateLeftovers(beforeGates, afterGates)).toEqual(['test-results/.last-run.json']);
+  });
+});
+
+describe('a re-run after a failed in-place run', () => {
+  // nimiq.life 12-20: the gates failed, the new tarball stayed untracked, and a
+  // re-run saw it as "already lying here". It must still be committed.
+  const owned = (f: string) => isBumpOutput(f, '0.43.2', 'public/js/vendor/app-shell.js');
+  const leftover = untrackedSet('vendor/nimiq-app-shell-0.43.2.tgz\0vendor/nimiq-app-shell-0.43.2.tgz.sha256\0notes/scratch.md\0');
+
+  test('the leftover tarball and sha256 are staged, the stray note is not', () => {
+    expect(stageable(leftover, leftover, owned)).toEqual([
+      'vendor/nimiq-app-shell-0.43.2.tgz',
+      'vendor/nimiq-app-shell-0.43.2.tgz.sha256',
+    ]);
+  });
+
+  test('only the bump outputs count as owned', () => {
+    expect(owned('public/js/vendor/app-shell.js')).toBe(true);
+    expect(owned('vendor/nimiq-app-shell-0.43.2.tgz')).toBe(true);
+    expect(owned('vendor/other-1.0.0.tgz')).toBe(false);
+    expect(owned('vendor/nimiq-app-shell-0.43.1.tgz')).toBe(false);
+    expect(owned('test-results/.last-run.json')).toBe(false);
+  });
+
+  test('a name git would quote is read as it is on disk', () => {
+    expect([...untrackedSet('dir/a "b".txt\0caf\u00e9.md\0')]).toEqual(['dir/a "b".txt', 'caf\u00e9.md']);
   });
 });
 
@@ -58,6 +84,14 @@ describe('CHANGELOG heading dash', () => {
     expect(headingDash('')).toBe('—');
   });
 
+  test('one stray em dash heading does not outvote the file (casino after the v0.43.2 bump)', () => {
+    expect(headingDash('## [0.62.1] — app-shell v0.43.2\n## [0.62.0] - a\n## [0.61.0] - b\n')).toBe('-');
+  });
+
+  test('an en dash file keeps its en dash', () => {
+    expect(headingDash('## [1.0.1] – x\n## [1.0.0] – y\n')).toBe('–');
+  });
+
   test('a version range in an older title does not decide it', () => {
     expect(headingDash('## [2.0.0] — pages 1-2 moved\n')).toBe('—');
   });
@@ -80,6 +114,15 @@ describe('README version text', () => {
 
   test('a longer version that starts the same is left alone', () => {
     expect(bumpReadmeText('nimiq-app-shell v0.43.10', 'v0.43.1', 'v0.43.2')).toBe('nimiq-app-shell v0.43.10');
+  });
+
+  test('a prerelease is left alone', () => {
+    expect(bumpReadmeText('nimiq-app-shell v0.43.1-rc.1', 'v0.43.1', 'v0.43.2')).toBe('nimiq-app-shell v0.43.1-rc.1');
+  });
+
+  test('a history line that already names the target is left alone', () => {
+    const h = 'Upgraded nimiq-app-shell from v0.43.1 to v0.43.2';
+    expect(bumpReadmeText(h, 'v0.43.1', 'v0.43.2')).toBe(h);
   });
 
   test('a pin that is not a version (vendored, ?) changes nothing', () => {

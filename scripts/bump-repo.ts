@@ -12,9 +12,21 @@
 //   - bumpReadmeText: nimiq.tax's README said "nimiq-app-shell v0.43.1" next to a
 //                     tarball name that had been moved to 0.43.2.
 
-/** Files git reports as untracked, one path per line, as a set. */
-export function untrackedSet(porcelain: string): Set<string> {
-  return new Set(porcelain.split('\n').map((s) => s.trim()).filter(Boolean));
+/** Output of `git ls-files -z --others --exclude-standard` as a set. NUL split, so
+ *  a name git would quote (spaces, quotes, non-ASCII) comes back as it is on disk. */
+export function untrackedSet(nulSeparated: string): Set<string> {
+  return new Set(nulSeparated.split('\0').filter(Boolean));
+}
+
+/**
+ * Files the bump writes on purpose. They are staged even when they were already
+ * lying in the checkout: an in-place run that failed at the gates leaves the new
+ * tarball untracked, and the re-run must still commit it, or the PR names a
+ * tarball it does not hold and CI's sha256 step fails after merge.
+ */
+export function isBumpOutput(path: string, bare: string, saleVendor: string): boolean {
+  const tgz = `vendor/nimiq-app-shell-${bare}.tgz`;
+  return path === tgz || path === `${tgz}.sha256` || path === saleVendor;
 }
 
 /**
@@ -23,8 +35,12 @@ export function untrackedSet(porcelain: string): Set<string> {
  * lint caches) appears later and is left out, and so is anything that was
  * already lying in an in-place checkout.
  */
-export function stageable(beforeBump: Set<string>, beforeGates: Set<string>): string[] {
-  return [...beforeGates].filter((f) => !beforeBump.has(f)).sort();
+export function stageable(
+  beforeBump: Set<string>,
+  beforeGates: Set<string>,
+  owned: (path: string) => boolean = () => false,
+): string[] {
+  return [...beforeGates].filter((f) => !beforeBump.has(f) || owned(f)).sort();
 }
 
 /** Files the gates left behind, reported so nobody wonders where they came from. */
@@ -45,12 +61,15 @@ export function repointScript(script: string, port: number): string {
 
 /**
  * The dash this CHANGELOG puts between `## [x.y.z]` and the title, so a new entry
- * matches the ones below it. An em dash when the file has no titled heading yet,
- * which is what most of the fleet uses.
+ * matches the ones below it. The most used one wins, so one stray heading (an
+ * earlier bump's em dash in a hyphen file) does not decide it. An em dash when the
+ * file has no titled heading yet, which is what most of the fleet uses.
  */
-export function headingDash(changelog: string): '—' | '-' {
-  const m = changelog.match(/^## \[[^\]]+\] ([—–-]) /m);
-  return m?.[1] === '-' ? '-' : '—';
+export function headingDash(changelog: string): '—' | '–' | '-' {
+  const count = { '—': 0, '–': 0, '-': 0 };
+  for (const m of changelog.matchAll(/^## \[[^\]]+\] ([—–-]) /gm)) count[m[1] as keyof typeof count]++;
+  const best = (Object.keys(count) as (keyof typeof count)[]).sort((a, b) => count[b] - count[a])[0]!;
+  return count[best] ? best : '—';
 }
 
 /**
@@ -60,9 +79,11 @@ export function headingDash(changelog: string): '—' | '-' {
  */
 export function bumpReadmeText(readme: string, from: string, to: string): string {
   if (!/^v\d+\.\d+\.\d+$/.test(from)) return readme;
-  const old = new RegExp(`\\b${from.replace(/\./g, '\\.')}\\b(?!\\.\\d)`, 'g');
+  // Not a longer version (v0.43.10) and not a prerelease (v0.43.1-rc.1).
+  const old = new RegExp(`(?<![\\w.])${from.replace(/\./g, '\\.')}(?![\\w.-])`, 'g');
   return readme
     .split('\n')
-    .map((line) => (/nimiq-app-shell/.test(line) ? line.replace(old, to) : line))
+    // A line that already names the target is history ("from v0.43.1 to v0.43.2").
+    .map((line) => (/nimiq-app-shell/.test(line) && !line.includes(to) ? line.replace(old, to) : line))
     .join('\n');
 }

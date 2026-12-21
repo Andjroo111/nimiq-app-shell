@@ -40,7 +40,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { cdnUrl, firstPinRef, pinToCommit, refToVersion } from './cdn-pin';
 import { changelogEntry, commitMessage, noteProblem, prBody, type Bump } from './bump-text';
-import { bumpReadmeText, gateLeftovers, headingDash, localLintUrl, repointScript, stageable, untrackedSet } from './bump-repo';
+import { bumpReadmeText, gateLeftovers, headingDash, isBumpOutput, localLintUrl, repointScript, stageable, untrackedSet } from './bump-repo';
 import { FLEET, SALE_VENDOR, type App } from './fleet';
 
 const ROOT = new URL('..', import.meta.url).pathname;
@@ -100,8 +100,10 @@ const sh = async (cwd: string, cmd: string): Promise<{ ok: boolean; out: string 
 };
 
 /** Untracked, not ignored, files in `cwd` right now. */
-const untracked = async (cwd: string): Promise<Set<string>> =>
-  untrackedSet((await sh(cwd, 'git ls-files --others --exclude-standard')).out);
+const untracked = async (cwd: string): Promise<Set<string>> => {
+  const r = await $`git ls-files -z --others --exclude-standard`.cwd(cwd).quiet().nothrow();
+  return untrackedSet(r.stdout.toString());
+};
 
 /** A free TCP port, from the OS. */
 async function freePort(): Promise<number> {
@@ -128,15 +130,24 @@ async function runGate(work: string, gate: string): Promise<{ ok: boolean; out: 
   });
   try {
     let up = false;
-    for (let i = 0; i < 60 && !up; i++) {
-      up = await fetch(`http://127.0.0.1:${port}/`).then(() => true, () => false);
+    for (let i = 0; i < 60 && !up && server.exitCode === null; i++) {
+      up = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(2000) })
+        .then(async (r) => { await r.body?.cancel(); return true; }, () => false);
       if (!up) await Bun.sleep(500);
     }
+    if (server.exitCode !== null) return { ok: false, out: `${gate}: \`bun run start\` exited ${server.exitCode} before it answered` };
     if (!up) return { ok: false, out: `${gate}: the app did not answer on :${port} within 30 s` };
-    return await sh(work, `PATH="$PWD/node_modules/.bin:$PATH" ${repointScript(script, port)}`);
+    // export, not a prefix: a prefix reaches only the first command of `a && b`.
+    return await sh(work, `export PATH="$PWD/node_modules/.bin:$PATH"; ${repointScript(script, port)}`);
   } finally {
+    // `bun run start` is a launcher; a start script that chains (`build && serve`)
+    // leaves the real server as its child. Stop whatever listens on this port
+    // (only ours: the OS handed it out above), then the launcher, and never wait
+    // on it forever.
+    await sh(work, `lsof -ti tcp:${port} -sTCP:LISTEN | xargs kill 2>/dev/null; true`);
     server.kill();
-    await server.exited;
+    const gone = await Promise.race([server.exited.then(() => true), Bun.sleep(5000).then(() => false)]);
+    if (!gone) server.kill('SIGKILL');
   }
 }
 
@@ -463,7 +474,7 @@ for (const app of apps) {
     // tarball and its sha256). `git add -A` here committed nimiq.party's
     // test-results/.last-run.json, written by its test gate.
     await sh(work, 'git add -u');
-    const fresh = stageable(untrackedAtStart, untrackedBeforeGates);
+    const fresh = stageable(untrackedAtStart, untrackedBeforeGates, (f) => isBumpOutput(f, bare, SALE_VENDOR));
     if (fresh.length) {
       const add = await sh(work, `git add -- ${fresh.map((f) => `'${f.replace(/'/g, `'\\''`)}'`).join(' ')}`);
       if (!add.ok) throw new Error(`git add: ${add.out.slice(-200)}`);
