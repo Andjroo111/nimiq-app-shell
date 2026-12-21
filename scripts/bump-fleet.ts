@@ -40,6 +40,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { cdnUrl, firstPinRef, pinToCommit, refToVersion } from './cdn-pin';
 import { changelogEntry, commitMessage, noteProblem, prBody, type Bump } from './bump-text';
+import { bumpReadmeText, gateLeftovers, headingDash, localLintUrl, repointScript, stageable, untrackedSet } from './bump-repo';
 import { FLEET, SALE_VENDOR, type App } from './fleet';
 
 const ROOT = new URL('..', import.meta.url).pathname;
@@ -97,6 +98,47 @@ const sh = async (cwd: string, cmd: string): Promise<{ ok: boolean; out: string 
   const r = await $`sh -c ${cmd}`.cwd(cwd).quiet().nothrow();
   return { ok: r.exitCode === 0, out: (r.stdout.toString() + r.stderr.toString()).trim() };
 };
+
+/** Untracked, not ignored, files in `cwd` right now. */
+const untracked = async (cwd: string): Promise<Set<string>> =>
+  untrackedSet((await sh(cwd, 'git ls-files --others --exclude-standard')).out);
+
+/** A free TCP port, from the OS. */
+async function freePort(): Promise<number> {
+  const s = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data() {} } });
+  const port = s.port;
+  s.stop(true);
+  return port;
+}
+
+/**
+ * Run one gate. A gate that lints a localhost URL (nimiq.life: `nq lint
+ * http://localhost:3000/`) gets the app served first, on a free port, and the
+ * script pointed at it: run bare it lints nothing, or whatever else holds :3000.
+ */
+async function runGate(work: string, gate: string): Promise<{ ok: boolean; out: string }> {
+  const pkg = JSON.parse(readFileSync(join(work, 'package.json'), 'utf8')) as { scripts?: Record<string, string> };
+  const script = pkg.scripts?.[gate];
+  const target = localLintUrl(script);
+  if (!script || !target) return sh(work, `bun run ${gate}`);
+  if (!pkg.scripts?.start) return { ok: false, out: `${gate} lints ${target.url} and the app has no start script to serve it` };
+  const port = await freePort();
+  const server = Bun.spawn(['bun', 'run', 'start'], {
+    cwd: work, env: { ...process.env, PORT: String(port) }, stdout: 'ignore', stderr: 'ignore',
+  });
+  try {
+    let up = false;
+    for (let i = 0; i < 60 && !up; i++) {
+      up = await fetch(`http://127.0.0.1:${port}/`).then(() => true, () => false);
+      if (!up) await Bun.sleep(500);
+    }
+    if (!up) return { ok: false, out: `${gate}: the app did not answer on :${port} within 30 s` };
+    return await sh(work, `PATH="$PWD/node_modules/.bin:$PATH" ${repointScript(script, port)}`);
+  } finally {
+    server.kill();
+    await server.exited;
+  }
+}
 
 /** The pin ON origin/main, which is what a bump is based on, and the "from" in the
  *  report.
@@ -201,7 +243,7 @@ function prependChangelog(dir: string, appVersion: string, bump: Bump): void {
   if (!existsSync(p)) return;
   const s = readFileSync(p, 'utf8');
   const at = s.search(/^## /m);
-  const entry = changelogEntry(bump, appVersion);
+  const entry = changelogEntry(bump, appVersion, headingDash(s));
   writeFileSync(p, at < 0 ? s + '\n' + entry : s.slice(0, at) + entry + s.slice(at));
 }
 
@@ -302,6 +344,10 @@ for (const app of apps) {
       if (!co.ok) throw new Error(`checkout: ${co.out}`);
     }
 
+    // What was lying here before the bump: an in-place checkout keeps its
+    // untracked files across `checkout -B`, and none of them are ours to commit.
+    const untrackedAtStart = await untracked(work);
+
     // ---- apply the bump ----------------------------------------------------
     if (app.model === 'cdn') {
       // Search the WHOLE repo minus the noise. An app can keep its pages outside
@@ -374,6 +420,15 @@ for (const app of apps) {
       );
     }
 
+    // README text that names the shell by version (nimiq.tax said "v0.43.1"
+    // beside a tarball name that had moved to 0.43.2).
+    const readme = join(work, 'README.md');
+    if (existsSync(readme)) {
+      const r = readFileSync(readme, 'utf8');
+      const moved = bumpReadmeText(r, from, version);
+      if (moved !== r) writeFileSync(readme, moved);
+    }
+
     // ---- per-repo law -------------------------------------------------------
     let appVersion = '';
     if (app.law) {
@@ -394,16 +449,27 @@ for (const app of apps) {
       const inst = await sh(work, 'bun install');
       if (!inst.ok) throw new Error(`bun install before gates: ${inst.out.slice(-300)}`);
     }
+    const untrackedBeforeGates = await untracked(work);
     const failed: string[] = [];
     for (const g of app.gates) {
-      const r = await sh(work, `bun run ${g}`);
+      const r = await runGate(work, g);
       if (!r.ok) failed.push(`${g}: ${r.out.split('\n').slice(-3).join(' ').slice(0, 200)}`);
     }
     if (failed.length) throw new Error(`gates failed — ${failed.join(' | ')}`);
 
     // ---- commit -------------------------------------------------------------
     const before = (await sh(work, 'git rev-parse HEAD')).out;
-    await sh(work, 'git add -A');
+    // Tracked changes, plus only the new files the bump itself made (a vendored
+    // tarball and its sha256). `git add -A` here committed nimiq.party's
+    // test-results/.last-run.json, written by its test gate.
+    await sh(work, 'git add -u');
+    const fresh = stageable(untrackedAtStart, untrackedBeforeGates);
+    if (fresh.length) {
+      const add = await sh(work, `git add -- ${fresh.map((f) => `'${f.replace(/'/g, `'\\''`)}'`).join(' ')}`);
+      if (!add.ok) throw new Error(`git add: ${add.out.slice(-200)}`);
+    }
+    const leftovers = gateLeftovers(untrackedBeforeGates, await untracked(work));
+    if (leftovers.length) console.log(`${' '.repeat(15)}not committed, written by the gates: ${leftovers.slice(0, 5).join(', ')}`);
     const staged = await sh(work, 'git diff --cached --name-only');
     if (!staged.out) throw new Error('nothing staged after a bump that reported changes');
 

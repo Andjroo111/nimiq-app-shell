@@ -47,11 +47,12 @@ export interface Bump {
   note: string;
 }
 
-// The heading keeps the dash every existing entry in the fleet's CHANGELOGs has;
-// changing it here would split each file into two heading styles.
-export function changelogEntry(b: Bump, appVersion: string): string {
+// The heading takes the dash the file's own entries use (headingDash in
+// bump-repo.ts): most of the fleet uses an em dash, nimiq.casino a hyphen, and a
+// second style in one file is a fix by hand in review.
+export function changelogEntry(b: Bump, appVersion: string, dash: '—' | '-' = '—'): string {
   const bullet = `- Pins the mini wallet at \`${b.version}\`, up from \`${b.from}\`. ${b.note.trim()}`;
-  return `## [${appVersion}] — app-shell ${b.version}\n\n${wrap(bullet, 88, '  ')}\n\n`;
+  return `## [${appVersion}] ${dash} app-shell ${b.version}\n\n${wrap(bullet, 88, '  ')}\n\n`;
 }
 
 export function commitMessage(
