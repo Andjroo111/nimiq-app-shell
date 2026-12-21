@@ -80,6 +80,7 @@ describe('member level read', () => {
     expect(parseMemberStanding(noAddress, ME, 1)).toBeNull();
     expect(parseMemberStanding(noAddress, undefined, 1)).not.toBeNull();
     expect(parseMemberStanding(ok, 0 as unknown as string, 1)).toBeNull();
+    expect(parseMemberStanding({ ...ok, address: '   ' }, '', 1)).toBeNull();
   });
 
   test('the reader drops a reply for a different address', async () => {

@@ -42,9 +42,10 @@ export interface MemberLevelReader {
 const NONE: MemberStanding = { level: 0, minStakeLuna: 0, windowDays: MEMBER_WINDOW_DAYS, asOf: null };
 
 const compact = (a: string): string => a.replace(/\s+/g, '').toUpperCase();
+const ADDRESS = /^NQ[0-9]{2}[0-9A-Z]{32}$/;
 
-/** Cool's asOf may run ahead of this clock by this much; past it the body is
- *  not trusted (a reply stamped in the future could pin a stale level). */
+/** Cool's asOf may run ahead of this clock by this much; a reply stamped
+ *  further ahead comes from a broken clock or a forged body, so it is not trusted. */
 const AS_OF_SKEW_MS = 5 * 60_000;
 
 /** Parse Cool's body. Anything off-shape is null, and the caller reads level 0.
@@ -55,7 +56,8 @@ export function parseMemberStanding(body: unknown, expectedAddress?: string, now
   if (b.ok !== true) return null;
   if (expectedAddress !== undefined) {
     // A non-string here (e.g. an index from .map) is a caller mistake: null, not a throw.
-    if (typeof expectedAddress !== 'string' || typeof b.address !== 'string' || compact(b.address) !== compact(expectedAddress)) return null;
+    if (typeof expectedAddress !== 'string' || !ADDRESS.test(compact(expectedAddress))) return null;
+    if (typeof b.address !== 'string' || compact(b.address) !== compact(expectedAddress)) return null;
   }
   const level = b.level;
   if (level !== 0 && level !== 1 && level !== 2) return null;
@@ -112,7 +114,7 @@ export function createMemberLevelReader(o: MemberLevelReaderOptions = {}): Membe
   return {
     read(address: string): Promise<MemberStanding> {
       const key = compact(address ?? '');
-      if (!/^NQ[0-9]{2}[0-9A-Z]{32}$/.test(key)) return Promise.resolve(NONE);
+      if (!ADDRESS.test(key)) return Promise.resolve(NONE);
       const hit = cache.get(key);
       if (hit && now() - hit.at < ttl) return Promise.resolve(hit.v);
       const running = inflight.get(key);
