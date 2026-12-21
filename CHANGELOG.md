@@ -3,6 +3,12 @@
 Started at v0.35.0. Earlier releases are in the git log (`release:` commits) and in
 docs/NEXT-SESSION.md.
 
+## Unreleased
+
+| Change | What it does for an app |
+|---|---|
+| Stricter member level reads | A level reply from nimiq.cool now counts only when its `address` matches the one asked for, `minStakeLuna` is a whole luna amount, `windowDays` is 7 or more, and `asOf` is a number no more than 5 minutes ahead. Anything else reads as level 0, the full fee. `parseMemberStanding(body, expectedAddress?, now?)` takes the two new optional arguments. |
+
 ## v0.43.2
 
 | Change | What it does for an app |

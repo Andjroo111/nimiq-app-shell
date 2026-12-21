@@ -43,20 +43,38 @@ const NONE: MemberStanding = { level: 0, minStakeLuna: 0, windowDays: MEMBER_WIN
 
 const compact = (a: string): string => a.replace(/\s+/g, '').toUpperCase();
 
-/** Parse Cool's body. Anything off-shape is null, and the caller reads level 0. */
-export function parseMemberStanding(body: unknown): MemberStanding | null {
+/** Cool's asOf may run ahead of this clock by this much; past it the body is
+ *  not trusted (a reply stamped in the future could pin a stale level). */
+const AS_OF_SKEW_MS = 5 * 60_000;
+
+/** Parse Cool's body. Anything off-shape is null, and the caller reads level 0.
+ *  With `expectedAddress`, a body for any other address is null too. */
+export function parseMemberStanding(body: unknown, expectedAddress?: string, now: number = Date.now()): MemberStanding | null {
   if (!body || typeof body !== 'object') return null;
   const b = body as Record<string, unknown>;
   if (b.ok !== true) return null;
+  if (expectedAddress !== undefined) {
+    if (typeof b.address !== 'string' || compact(b.address) !== compact(expectedAddress)) return null;
+  }
   const level = b.level;
   if (level !== 0 && level !== 1 && level !== 2) return null;
-  const min = typeof b.minStakeLuna === 'number' && Number.isFinite(b.minStakeLuna) && b.minStakeLuna >= 0 ? b.minStakeLuna : null;
-  if (min === null) return null;
+  const min = b.minStakeLuna;
+  if (typeof min !== 'number' || !Number.isSafeInteger(min) || min < 0) return null;
   // The level must agree with the stake it is built on. A server that says 2
   // over a 5 NIM stake is wrong, and the lower of the two is the safe reading.
   const level2 = Math.min(level, levelForStake(min)) as MemberLevel;
-  const windowDays = typeof b.windowDays === 'number' && b.windowDays > 0 ? b.windowDays : MEMBER_WINDOW_DAYS;
-  const asOf = typeof b.asOf === 'number' && Number.isFinite(b.asOf) ? b.asOf : null;
+  // A shorter window is a looser minimum, so it cannot earn the discount.
+  let windowDays = MEMBER_WINDOW_DAYS;
+  if (b.windowDays !== undefined) {
+    if (typeof b.windowDays !== 'number' || !Number.isInteger(b.windowDays) || b.windowDays < MEMBER_WINDOW_DAYS) return null;
+    windowDays = b.windowDays;
+  }
+  let asOf: number | null = null;
+  if (b.asOf !== undefined) {
+    if (typeof b.asOf !== 'number' || !Number.isFinite(b.asOf)) return null;
+    if (b.asOf > now + AS_OF_SKEW_MS) return null;
+    asOf = b.asOf;
+  }
   return { level: level2, minStakeLuna: min, windowDays, asOf };
 }
 
@@ -78,7 +96,7 @@ export function createMemberLevelReader(o: MemberLevelReaderOptions = {}): Membe
         ...(ctl ? { signal: ctl.signal } : {}),
       });
       if (!res.ok) return NONE;
-      const v = parseMemberStanding(await res.json());
+      const v = parseMemberStanding(await res.json(), key, now());
       if (!v) return NONE;
       cache.set(key, { at: now(), v });
       return v;
