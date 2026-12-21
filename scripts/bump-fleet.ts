@@ -40,6 +40,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { cdnUrl, firstPinRef, pinToCommit, refToVersion } from './cdn-pin';
 import { changelogEntry, commitMessage, noteProblem, prBody, type Bump } from './bump-text';
+import { bumpReadmeText, gateLeftovers, headingDash, bumpOutputs, localLintUrl, repointScript, stageable, untrackedSet } from './bump-repo';
 import { FLEET, SALE_VENDOR, type App } from './fleet';
 
 const ROOT = new URL('..', import.meta.url).pathname;
@@ -97,6 +98,76 @@ const sh = async (cwd: string, cmd: string): Promise<{ ok: boolean; out: string 
   const r = await $`sh -c ${cmd}`.cwd(cwd).quiet().nothrow();
   return { ok: r.exitCode === 0, out: (r.stdout.toString() + r.stderr.toString()).trim() };
 };
+
+/** Untracked, not ignored, files in `cwd` right now. */
+const untracked = async (cwd: string): Promise<Set<string>> => {
+  const r = await $`git ls-files -z --others --exclude-standard`.cwd(cwd).quiet().nothrow();
+  // A failed read would make every old file look new, or hide the new tarball.
+  if (r.exitCode !== 0) throw new Error(`git ls-files: ${r.stderr.toString().trim().slice(0, 200)}`);
+  return untrackedSet(r.stdout.toString());
+};
+
+/** Members of process group `pgid` that are still alive. */
+const groupAlive = (pgid: number): boolean =>
+  Bun.spawnSync(['pgrep', '-g', String(pgid)]).stdout.toString().trim() !== '';
+
+/**
+ * TERM the whole process group, then KILL it if anything is left after 5 s. The
+ * server runs in its own group (`detached`), so this reaches a child the start
+ * script chained (`build && serve`) or backgrounded and left behind, and nothing
+ * outside it.
+ */
+async function stopGroup(pgid: number): Promise<void> {
+  try { process.kill(-pgid, 'SIGTERM'); } catch { return; }
+  for (let i = 0; i < 50 && groupAlive(pgid); i++) await Bun.sleep(100);
+  try { process.kill(-pgid, 'SIGKILL'); } catch {}
+}
+
+/** A free TCP port, from the OS. */
+async function freePort(): Promise<number> {
+  const s = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data() {} } });
+  const port = s.port;
+  s.stop(true);
+  return port;
+}
+
+/**
+ * Run one gate. A gate that lints a localhost URL (nimiq.life: `nq lint
+ * http://localhost:3000/`) gets the app served first, on a free port, and the
+ * script pointed at it: run bare it lints nothing, or whatever else holds :3000.
+ */
+async function runGate(work: string, gate: string): Promise<{ ok: boolean; out: string }> {
+  const pkg = JSON.parse(readFileSync(join(work, 'package.json'), 'utf8')) as { scripts?: Record<string, string> };
+  const script = pkg.scripts?.[gate];
+  const target = localLintUrl(script);
+  if (!script || !target) return sh(work, `bun run ${gate}`);
+  if (!pkg.scripts?.start) return { ok: false, out: `${gate} lints ${target.url} and the app has no start script to serve it` };
+  const port = await freePort();
+  const server = Bun.spawn(['bun', 'run', 'start'], {
+    cwd: work, env: { ...process.env, PORT: String(port) }, stdout: 'ignore', stderr: 'ignore',
+    detached: true, // its own process group, so stopGroup reaches every child
+  });
+  try {
+    let up = false;
+    const deadline = Date.now() + 30_000;
+    while (!up && server.exitCode === null && Date.now() < deadline) {
+      const left = deadline - Date.now();
+      if (left <= 0) break;
+      up = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(Math.min(2000, left)) })
+        .then(async (r) => { await r.body?.cancel(); return true; }, () => false);
+      if (!up) await Bun.sleep(Math.max(0, Math.min(500, deadline - Date.now())));
+    }
+    if (!up && server.exitCode !== null) return { ok: false, out: `${gate}: \`bun run start\` exited ${server.exitCode} before it answered` };
+    if (!up) return { ok: false, out: `${gate}: the app did not answer on :${port} within 30 s` };
+    // export, not a prefix: a prefix reaches only the first command of `a && b`.
+    return await sh(work, `export PATH="$PWD/node_modules/.bin:$PATH"; ${repointScript(script, port)}`);
+  } finally {
+    // `bun run start` is a launcher; the real server is its child, grandchild, or a
+    // background job it left running. Stop its process group, never "whatever
+    // listens on the port", which could be anyone's.
+    await stopGroup(server.pid);
+  }
+}
 
 /** The pin ON origin/main, which is what a bump is based on, and the "from" in the
  *  report.
@@ -160,29 +231,38 @@ async function packTag(): Promise<{ tgz: string; sha: string; commit: string }> 
 }
 
 /** Swap vendor/nimiq-app-shell-<old>.tgz for the target, and every file that names it. */
-async function revendor(work: string, old: string): Promise<void> {
+async function revendor(work: string, olds: string[]): Promise<void> {
   const { tgz, sha, commit } = await packTag();
-  const oldName = `nimiq-app-shell-${old}.tgz`;
   const newName = `nimiq-app-shell-${bare}.tgz`;
-  for (const f of [oldName, `${oldName}.sha256`]) rmSync(join(work, 'vendor', f), { force: true });
+  // Every old name: the one on origin/main and, on a retry in place, the one a
+  // failed earlier run left in the tree (checkout -B keeps unstaged edits). The
+  // target itself is never "old".
+  const gone = [...new Set(olds)].filter((o) => o !== bare);
+  for (const old of gone) {
+    const oldName = `nimiq-app-shell-${old}.tgz`;
+    for (const f of [oldName, `${oldName}.sha256`]) rmSync(join(work, 'vendor', f), { force: true });
+  }
   copyFileSync(tgz, join(work, 'vendor', newName));
   writeFileSync(join(work, 'vendor', `${newName}.sha256`), `${sha}  ${newName}\n`);
-  const named = await sh(work,
-    `git grep -l -F "${oldName}" -- . ':!bun.lock' ':!CHANGELOG.md' ':!vendor/*.tgz' || true`);
-  for (const f of named.out.split('\n').map((x) => x.trim()).filter(Boolean)) {
-    const p = join(work, f);
-    let s = readFileSync(p, 'utf8').split(oldName).join(newName);
-    if (f === 'vendor/README.md') {
-      s = s.replace(new RegExp(`tag v${old.replace(/\./g, '\\.')} at commit \`[0-9a-f]+\``),
-        `tag ${version} at commit \`${commit}\``);
+  for (const old of gone) {
+    const oldName = `nimiq-app-shell-${old}.tgz`;
+    const named = await sh(work,
+      `git grep -l -F "${oldName}" -- . ':!bun.lock' ':!CHANGELOG.md' ':!vendor/*.tgz' || true`);
+    for (const f of named.out.split('\n').map((x) => x.trim()).filter(Boolean)) {
+      const p = join(work, f);
+      let s = readFileSync(p, 'utf8').split(oldName).join(newName);
+      if (f === 'vendor/README.md') {
+        s = s.replace(new RegExp(`tag v${old.replace(/\./g, '\\.')} at commit \`[0-9a-f]+\``),
+          `tag ${version} at commit \`${commit}\``);
+      }
+      writeFileSync(p, s);
     }
-    writeFileSync(p, s);
+    // A stale name anywhere but the lockfile (bun install rewrites that) is a CI
+    // sha256 step or a Docker COPY that will fail after merge, not before.
+    const left = await sh(work,
+      `git grep -n -F "${oldName}" -- . ':!bun.lock' ':!CHANGELOG.md' || true`);
+    if (left.out) throw new Error(`${oldName} still named in: ${left.out.slice(0, 200)}`);
   }
-  // A stale name anywhere but the lockfile (bun install rewrites that) is a CI
-  // sha256 step or a Docker COPY that will fail after merge, not before.
-  const left = await sh(work,
-    `git grep -n -F "${oldName}" -- . ':!bun.lock' ':!CHANGELOG.md' || true`);
-  if (left.out) throw new Error(`${oldName} still named in: ${left.out.slice(0, 200)}`);
 }
 
 /** Bump the patch and return the new string. Apps version independently of the shell. */
@@ -201,7 +281,7 @@ function prependChangelog(dir: string, appVersion: string, bump: Bump): void {
   if (!existsSync(p)) return;
   const s = readFileSync(p, 'utf8');
   const at = s.search(/^## /m);
-  const entry = changelogEntry(bump, appVersion);
+  const entry = changelogEntry(bump, appVersion, headingDash(s));
   writeFileSync(p, at < 0 ? s + '\n' + entry : s.slice(0, at) + entry + s.slice(at));
 }
 
@@ -302,6 +382,13 @@ for (const app of apps) {
       if (!co.ok) throw new Error(`checkout: ${co.out}`);
     }
 
+    // What was lying here before the bump: an in-place checkout keeps its
+    // untracked files across `checkout -B`, and none of them are ours to commit.
+    const untrackedAtStart = await untracked(work);
+    // The files this bump writes on purpose. They are staged even when a failed
+    // earlier run left them lying here, or the PR names a tarball it lacks.
+    const owned = bumpOutputs(app.model, bare, SALE_VENDOR);
+
     // ---- apply the bump ----------------------------------------------------
     if (app.model === 'cdn') {
       // Search the WHOLE repo minus the noise. An app can keep its pages outside
@@ -319,7 +406,9 @@ for (const app of apps) {
     } else if (app.model === 'dep') {
       const p = join(work, 'package.json');
       const vendored = readFileSync(p, 'utf8').match(/file:\.\/vendor\/nimiq-app-shell-([\d.]+)\.tgz/);
-      if (vendored) await revendor(work, vendored[1]!);
+      // Old names from origin/main (`from`) AND the tree: on a retry in place the
+      // tree's package.json names whatever the failed run wrote.
+      if (vendored) await revendor(work, [...(/^v\d/.test(from) ? [from.slice(1)] : []), vendored[1]!]);
       else writeFileSync(p, readFileSync(p, 'utf8').replace(/(nimiq-app-shell#)v[\d.]+/, `$1${version}`));
       const inst = await sh(work, 'bun install');
       if (!inst.ok) throw new Error(`bun install: ${inst.out.slice(-300)}`);
@@ -374,6 +463,15 @@ for (const app of apps) {
       );
     }
 
+    // README text that names the shell by version (nimiq.tax said "v0.43.1"
+    // beside a tarball name that had moved to 0.43.2).
+    const readme = join(work, 'README.md');
+    if (existsSync(readme)) {
+      const r = readFileSync(readme, 'utf8');
+      const moved = bumpReadmeText(r, from, version);
+      if (moved !== r) writeFileSync(readme, moved);
+    }
+
     // ---- per-repo law -------------------------------------------------------
     let appVersion = '';
     if (app.law) {
@@ -394,16 +492,28 @@ for (const app of apps) {
       const inst = await sh(work, 'bun install');
       if (!inst.ok) throw new Error(`bun install before gates: ${inst.out.slice(-300)}`);
     }
+    const untrackedBeforeGates = await untracked(work);
     const failed: string[] = [];
     for (const g of app.gates) {
-      const r = await sh(work, `bun run ${g}`);
+      const r = await runGate(work, g);
       if (!r.ok) failed.push(`${g}: ${r.out.split('\n').slice(-3).join(' ').slice(0, 200)}`);
     }
     if (failed.length) throw new Error(`gates failed — ${failed.join(' | ')}`);
 
     // ---- commit -------------------------------------------------------------
     const before = (await sh(work, 'git rev-parse HEAD')).out;
-    await sh(work, 'git add -A');
+    // Tracked changes, plus only the new files the bump itself made (a vendored
+    // tarball and its sha256). `git add -A` here committed nimiq.party's
+    // test-results/.last-run.json, written by its test gate.
+    const addU = await sh(work, 'git add -u');
+    if (!addU.ok) throw new Error(`git add -u: ${addU.out.slice(-200)}`);
+    const fresh = stageable(untrackedAtStart, untrackedBeforeGates, (f) => owned.includes(f));
+    if (fresh.length) {
+      const add = await sh(work, `git add -- ${fresh.map((f) => `'${f.replace(/'/g, `'\\''`)}'`).join(' ')}`);
+      if (!add.ok) throw new Error(`git add: ${add.out.slice(-200)}`);
+    }
+    const leftovers = gateLeftovers(untrackedBeforeGates, await untracked(work));
+    if (leftovers.length) console.log(`${' '.repeat(15)}not committed, written by the gates: ${leftovers.slice(0, 5).join(', ')}`);
     const staged = await sh(work, 'git diff --cached --name-only');
     if (!staged.out) throw new Error('nothing staged after a bump that reported changes');
 
