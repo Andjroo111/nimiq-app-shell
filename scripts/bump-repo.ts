@@ -24,9 +24,10 @@ export function untrackedSet(nulSeparated: string): Set<string> {
  * tarball untracked, and the re-run must still commit it, or the PR names a
  * tarball it does not hold and CI's sha256 step fails after merge.
  */
-export function isBumpOutput(path: string, bare: string, saleVendor: string): boolean {
-  const tgz = `vendor/nimiq-app-shell-${bare}.tgz`;
-  return path === tgz || path === `${tgz}.sha256` || path === saleVendor;
+export function bumpOutputs(model: 'cdn' | 'dep' | 'vendor-file', bare: string, saleVendor: string): string[] {
+  if (model === 'vendor-file') return [saleVendor];
+  if (model === 'dep') return [`vendor/nimiq-app-shell-${bare}.tgz`, `vendor/nimiq-app-shell-${bare}.tgz.sha256`];
+  return [];
 }
 
 /**
@@ -79,11 +80,14 @@ export function headingDash(changelog: string): '—' | '–' | '-' {
  */
 export function bumpReadmeText(readme: string, from: string, to: string): string {
   if (!/^v\d+\.\d+\.\d+$/.test(from)) return readme;
-  // Not a longer version (v0.43.10) and not a prerelease (v0.43.1-rc.1).
-  const old = new RegExp(`(?<![\\w.])${from.replace(/\./g, '\\.')}(?![\\w.-])`, 'g');
+  // Exactly that version: not a longer one (v0.43.10), not a prerelease
+  // (v0.43.1-rc.1), but a full stop after it is fine.
+  const exact = (v: string, flags: string) => new RegExp(`(?<![\\w.])${v.replace(/\./g, '\\.')}(?![\\w+-]|\\.\\d)`, flags);
+  const old = exact(from, 'g');
+  const target = exact(to, ''); // no g: .test() on a g regex keeps lastIndex between lines
   return readme
     .split('\n')
     // A line that already names the target is history ("from v0.43.1 to v0.43.2").
-    .map((line) => (/nimiq-app-shell/.test(line) && !line.includes(to) ? line.replace(old, to) : line))
+    .map((line) => (/nimiq-app-shell/.test(line) && !target.test(line) ? line.replace(old, to) : line))
     .join('\n');
 }

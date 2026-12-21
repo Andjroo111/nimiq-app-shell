@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { bumpReadmeText, gateLeftovers, headingDash, isBumpOutput, localLintUrl, repointScript, stageable, untrackedSet } from './bump-repo';
+import { bumpReadmeText, gateLeftovers, headingDash, bumpOutputs, localLintUrl, repointScript, stageable, untrackedSet } from './bump-repo';
 import { changelogEntry } from './bump-text';
 
 describe('what a bump commits', () => {
@@ -29,7 +29,8 @@ describe('what a bump commits', () => {
 describe('a re-run after a failed in-place run', () => {
   // nimiq.life 12-20: the gates failed, the new tarball stayed untracked, and a
   // re-run saw it as "already lying here". It must still be committed.
-  const owned = (f: string) => isBumpOutput(f, '0.43.2', 'public/js/vendor/app-shell.js');
+  const dep = bumpOutputs('dep', '0.43.2', 'public/js/vendor/app-shell.js');
+  const owned = (f: string) => dep.includes(f);
   const leftover = untrackedSet('vendor/nimiq-app-shell-0.43.2.tgz\0vendor/nimiq-app-shell-0.43.2.tgz.sha256\0notes/scratch.md\0');
 
   test('the leftover tarball and sha256 are staged, the stray note is not', () => {
@@ -39,8 +40,10 @@ describe('a re-run after a failed in-place run', () => {
     ]);
   });
 
-  test('only the bump outputs count as owned', () => {
-    expect(owned('public/js/vendor/app-shell.js')).toBe(true);
+  test('only the bump outputs of that model count as owned', () => {
+    expect(bumpOutputs('vendor-file', '0.43.2', 'public/js/vendor/app-shell.js')).toEqual(['public/js/vendor/app-shell.js']);
+    expect(bumpOutputs('cdn', '0.43.2', 'public/js/vendor/app-shell.js')).toEqual([]);
+    expect(owned('public/js/vendor/app-shell.js')).toBe(false);
     expect(owned('vendor/nimiq-app-shell-0.43.2.tgz')).toBe(true);
     expect(owned('vendor/other-1.0.0.tgz')).toBe(false);
     expect(owned('vendor/nimiq-app-shell-0.43.1.tgz')).toBe(false);
@@ -116,6 +119,14 @@ describe('README version text', () => {
     expect(bumpReadmeText('nimiq-app-shell v0.43.10', 'v0.43.1', 'v0.43.2')).toBe('nimiq-app-shell v0.43.10');
   });
 
+  test('a version that ends a sentence moves', () => {
+    expect(bumpReadmeText('Uses nimiq-app-shell v0.43.1.', 'v0.43.1', 'v0.43.2')).toBe('Uses nimiq-app-shell v0.43.2.');
+  });
+
+  test('build metadata is left alone', () => {
+    expect(bumpReadmeText('nimiq-app-shell v0.43.1+build.1', 'v0.43.1', 'v0.43.2')).toBe('nimiq-app-shell v0.43.1+build.1');
+  });
+
   test('a prerelease is left alone', () => {
     expect(bumpReadmeText('nimiq-app-shell v0.43.1-rc.1', 'v0.43.1', 'v0.43.2')).toBe('nimiq-app-shell v0.43.1-rc.1');
   });
@@ -123,6 +134,15 @@ describe('README version text', () => {
   test('a history line that already names the target is left alone', () => {
     const h = 'Upgraded nimiq-app-shell from v0.43.1 to v0.43.2';
     expect(bumpReadmeText(h, 'v0.43.1', 'v0.43.2')).toBe(h);
+  });
+
+  test('a longer version or a prerelease of the target is not the target', () => {
+    expect(bumpReadmeText('nimiq-app-shell v0.43.1, then v0.43.20', 'v0.43.1', 'v0.43.2')).toBe('nimiq-app-shell v0.43.2, then v0.43.20');
+    expect(bumpReadmeText('nimiq-app-shell v0.43.1 (v0.43.2-rc.1 tested)', 'v0.43.1', 'v0.43.2')).toBe('nimiq-app-shell v0.43.2 (v0.43.2-rc.1 tested)');
+  });
+
+  test('two shell lines in a row both move', () => {
+    expect(bumpReadmeText('nimiq-app-shell v0.43.1\nnimiq-app-shell v0.43.1', 'v0.43.1', 'v0.43.2')).toBe('nimiq-app-shell v0.43.2\nnimiq-app-shell v0.43.2');
   });
 
   test('a pin that is not a version (vendored, ?) changes nothing', () => {

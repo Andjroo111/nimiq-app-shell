@@ -40,7 +40,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { cdnUrl, firstPinRef, pinToCommit, refToVersion } from './cdn-pin';
 import { changelogEntry, commitMessage, noteProblem, prBody, type Bump } from './bump-text';
-import { bumpReadmeText, gateLeftovers, headingDash, isBumpOutput, localLintUrl, repointScript, stageable, untrackedSet } from './bump-repo';
+import { bumpReadmeText, gateLeftovers, headingDash, bumpOutputs, localLintUrl, repointScript, stageable, untrackedSet } from './bump-repo';
 import { FLEET, SALE_VENDOR, type App } from './fleet';
 
 const ROOT = new URL('..', import.meta.url).pathname;
@@ -102,10 +102,28 @@ const sh = async (cwd: string, cmd: string): Promise<{ ok: boolean; out: string 
 /** Untracked, not ignored, files in `cwd` right now. */
 const untracked = async (cwd: string): Promise<Set<string>> => {
   const r = await $`git ls-files -z --others --exclude-standard`.cwd(cwd).quiet().nothrow();
+  // A failed read would make every old file look new, or hide the new tarball.
+  if (r.exitCode !== 0) throw new Error(`git ls-files: ${r.stderr.toString().trim().slice(0, 200)}`);
   return untrackedSet(r.stdout.toString());
 };
 
 /** A free TCP port, from the OS. */
+/** `pid` and every process under it, deepest first. */
+function processTree(pid: number): number[] {
+  const kids = Bun.spawnSync(['pgrep', '-P', String(pid)]).stdout.toString().split('\n').filter(Boolean).map(Number);
+  return [...kids.flatMap(processTree), pid];
+}
+
+/** TERM the whole tree, then KILL whatever is still there after 5 s. */
+async function stopTree(pid: number): Promise<void> {
+  const tree = processTree(pid);
+  for (const p of tree) try { process.kill(p, 'SIGTERM'); } catch {}
+  for (let i = 0; i < 50 && tree.some((p) => { try { process.kill(p, 0); return true; } catch { return false; } }); i++) {
+    await Bun.sleep(100);
+  }
+  for (const p of processTree(pid).concat(tree)) try { process.kill(p, 'SIGKILL'); } catch {}
+}
+
 async function freePort(): Promise<number> {
   const s = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data() {} } });
   const port = s.port;
@@ -130,24 +148,21 @@ async function runGate(work: string, gate: string): Promise<{ ok: boolean; out: 
   });
   try {
     let up = false;
-    for (let i = 0; i < 60 && !up && server.exitCode === null; i++) {
+    const deadline = Date.now() + 30_000;
+    while (!up && server.exitCode === null && Date.now() < deadline) {
       up = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(2000) })
         .then(async (r) => { await r.body?.cancel(); return true; }, () => false);
       if (!up) await Bun.sleep(500);
     }
-    if (server.exitCode !== null) return { ok: false, out: `${gate}: \`bun run start\` exited ${server.exitCode} before it answered` };
+    if (!up && server.exitCode !== null) return { ok: false, out: `${gate}: \`bun run start\` exited ${server.exitCode} before it answered` };
     if (!up) return { ok: false, out: `${gate}: the app did not answer on :${port} within 30 s` };
     // export, not a prefix: a prefix reaches only the first command of `a && b`.
     return await sh(work, `export PATH="$PWD/node_modules/.bin:$PATH"; ${repointScript(script, port)}`);
   } finally {
     // `bun run start` is a launcher; a start script that chains (`build && serve`)
-    // leaves the real server as its child. Stop whatever listens on this port
-    // (only ours: the OS handed it out above), then the launcher, and never wait
-    // on it forever.
-    await sh(work, `lsof -ti tcp:${port} -sTCP:LISTEN | xargs kill 2>/dev/null; true`);
-    server.kill();
-    const gone = await Promise.race([server.exited.then(() => true), Bun.sleep(5000).then(() => false)]);
-    if (!gone) server.kill('SIGKILL');
+    // leaves the real server as its child, or grandchild. Stop the launcher's whole
+    // process tree, never "whatever listens on the port", which could be anyone's.
+    await stopTree(server.pid);
   }
 }
 
@@ -220,6 +235,10 @@ async function revendor(work: string, old: string): Promise<void> {
   for (const f of [oldName, `${oldName}.sha256`]) rmSync(join(work, 'vendor', f), { force: true });
   copyFileSync(tgz, join(work, 'vendor', newName));
   writeFileSync(join(work, 'vendor', `${newName}.sha256`), `${sha}  ${newName}\n`);
+  // A retry in place after a failed run: package.json already names the target
+  // (checkout -B keeps unstaged edits), so the old name IS the new one and there
+  // is nothing left to rename. The search below would only find the target.
+  if (old === bare) return;
   const named = await sh(work,
     `git grep -l -F "${oldName}" -- . ':!bun.lock' ':!CHANGELOG.md' ':!vendor/*.tgz' || true`);
   for (const f of named.out.split('\n').map((x) => x.trim()).filter(Boolean)) {
@@ -358,6 +377,9 @@ for (const app of apps) {
     // What was lying here before the bump: an in-place checkout keeps its
     // untracked files across `checkout -B`, and none of them are ours to commit.
     const untrackedAtStart = await untracked(work);
+    // The files this bump writes on purpose. They are staged even when a failed
+    // earlier run left them lying here, or the PR names a tarball it lacks.
+    const owned = bumpOutputs(app.model, bare, SALE_VENDOR);
 
     // ---- apply the bump ----------------------------------------------------
     if (app.model === 'cdn') {
@@ -474,7 +496,7 @@ for (const app of apps) {
     // tarball and its sha256). `git add -A` here committed nimiq.party's
     // test-results/.last-run.json, written by its test gate.
     await sh(work, 'git add -u');
-    const fresh = stageable(untrackedAtStart, untrackedBeforeGates, (f) => isBumpOutput(f, bare, SALE_VENDOR));
+    const fresh = stageable(untrackedAtStart, untrackedBeforeGates, (f) => owned.includes(f));
     if (fresh.length) {
       const add = await sh(work, `git add -- ${fresh.map((f) => `'${f.replace(/'/g, `'\\''`)}'`).join(' ')}`);
       if (!add.ok) throw new Error(`git add: ${add.out.slice(-200)}`);
