@@ -155,7 +155,7 @@ async function runGate(work: string, gate: string): Promise<{ ok: boolean; out: 
       if (left <= 0) break;
       up = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(Math.min(2000, left)) })
         .then(async (r) => { await r.body?.cancel(); return true; }, () => false);
-      if (!up) await Bun.sleep(500);
+      if (!up) await Bun.sleep(Math.max(0, Math.min(500, deadline - Date.now())));
     }
     if (!up && server.exitCode !== null) return { ok: false, out: `${gate}: \`bun run start\` exited ${server.exitCode} before it answered` };
     if (!up) return { ok: false, out: `${gate}: the app did not answer on :${port} within 30 s` };
@@ -231,33 +231,38 @@ async function packTag(): Promise<{ tgz: string; sha: string; commit: string }> 
 }
 
 /** Swap vendor/nimiq-app-shell-<old>.tgz for the target, and every file that names it. */
-async function revendor(work: string, old: string): Promise<void> {
+async function revendor(work: string, olds: string[]): Promise<void> {
   const { tgz, sha, commit } = await packTag();
-  const oldName = `nimiq-app-shell-${old}.tgz`;
   const newName = `nimiq-app-shell-${bare}.tgz`;
-  for (const f of [oldName, `${oldName}.sha256`]) rmSync(join(work, 'vendor', f), { force: true });
+  // Every old name: the one on origin/main and, on a retry in place, the one a
+  // failed earlier run left in the tree (checkout -B keeps unstaged edits). The
+  // target itself is never "old".
+  const gone = [...new Set(olds)].filter((o) => o !== bare);
+  for (const old of gone) {
+    const oldName = `nimiq-app-shell-${old}.tgz`;
+    for (const f of [oldName, `${oldName}.sha256`]) rmSync(join(work, 'vendor', f), { force: true });
+  }
   copyFileSync(tgz, join(work, 'vendor', newName));
   writeFileSync(join(work, 'vendor', `${newName}.sha256`), `${sha}  ${newName}\n`);
-  // A retry in place after a failed run: package.json already names the target
-  // (checkout -B keeps unstaged edits), so the old name IS the new one and there
-  // is nothing left to rename. The search below would only find the target.
-  if (old === bare) return;
-  const named = await sh(work,
-    `git grep -l -F "${oldName}" -- . ':!bun.lock' ':!CHANGELOG.md' ':!vendor/*.tgz' || true`);
-  for (const f of named.out.split('\n').map((x) => x.trim()).filter(Boolean)) {
-    const p = join(work, f);
-    let s = readFileSync(p, 'utf8').split(oldName).join(newName);
-    if (f === 'vendor/README.md') {
-      s = s.replace(new RegExp(`tag v${old.replace(/\./g, '\\.')} at commit \`[0-9a-f]+\``),
-        `tag ${version} at commit \`${commit}\``);
+  for (const old of gone) {
+    const oldName = `nimiq-app-shell-${old}.tgz`;
+    const named = await sh(work,
+      `git grep -l -F "${oldName}" -- . ':!bun.lock' ':!CHANGELOG.md' ':!vendor/*.tgz' || true`);
+    for (const f of named.out.split('\n').map((x) => x.trim()).filter(Boolean)) {
+      const p = join(work, f);
+      let s = readFileSync(p, 'utf8').split(oldName).join(newName);
+      if (f === 'vendor/README.md') {
+        s = s.replace(new RegExp(`tag v${old.replace(/\./g, '\\.')} at commit \`[0-9a-f]+\``),
+          `tag ${version} at commit \`${commit}\``);
+      }
+      writeFileSync(p, s);
     }
-    writeFileSync(p, s);
+    // A stale name anywhere but the lockfile (bun install rewrites that) is a CI
+    // sha256 step or a Docker COPY that will fail after merge, not before.
+    const left = await sh(work,
+      `git grep -n -F "${oldName}" -- . ':!bun.lock' ':!CHANGELOG.md' || true`);
+    if (left.out) throw new Error(`${oldName} still named in: ${left.out.slice(0, 200)}`);
   }
-  // A stale name anywhere but the lockfile (bun install rewrites that) is a CI
-  // sha256 step or a Docker COPY that will fail after merge, not before.
-  const left = await sh(work,
-    `git grep -n -F "${oldName}" -- . ':!bun.lock' ':!CHANGELOG.md' || true`);
-  if (left.out) throw new Error(`${oldName} still named in: ${left.out.slice(0, 200)}`);
 }
 
 /** Bump the patch and return the new string. Apps version independently of the shell. */
@@ -401,9 +406,9 @@ for (const app of apps) {
     } else if (app.model === 'dep') {
       const p = join(work, 'package.json');
       const vendored = readFileSync(p, 'utf8').match(/file:\.\/vendor\/nimiq-app-shell-([\d.]+)\.tgz/);
-      // The OLD name comes from origin/main (`from`), not the tree: on a retry in
-      // place the tree's package.json already names the target.
-      if (vendored) await revendor(work, /^v\d/.test(from) ? from.slice(1) : vendored[1]!);
+      // Old names from origin/main (`from`) AND the tree: on a retry in place the
+      // tree's package.json names whatever the failed run wrote.
+      if (vendored) await revendor(work, [...(/^v\d/.test(from) ? [from.slice(1)] : []), vendored[1]!]);
       else writeFileSync(p, readFileSync(p, 'utf8').replace(/(nimiq-app-shell#)v[\d.]+/, `$1${version}`));
       const inst = await sh(work, 'bun install');
       if (!inst.ok) throw new Error(`bun install: ${inst.out.slice(-300)}`);
