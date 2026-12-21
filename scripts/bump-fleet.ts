@@ -107,23 +107,23 @@ const untracked = async (cwd: string): Promise<Set<string>> => {
   return untrackedSet(r.stdout.toString());
 };
 
+/** Members of process group `pgid` that are still alive. */
+const groupAlive = (pgid: number): boolean =>
+  Bun.spawnSync(['pgrep', '-g', String(pgid)]).stdout.toString().trim() !== '';
+
+/**
+ * TERM the whole process group, then KILL it if anything is left after 5 s. The
+ * server runs in its own group (`detached`), so this reaches a child the start
+ * script chained (`build && serve`) or backgrounded and left behind, and nothing
+ * outside it.
+ */
+async function stopGroup(pgid: number): Promise<void> {
+  try { process.kill(-pgid, 'SIGTERM'); } catch { return; }
+  for (let i = 0; i < 50 && groupAlive(pgid); i++) await Bun.sleep(100);
+  try { process.kill(-pgid, 'SIGKILL'); } catch {}
+}
+
 /** A free TCP port, from the OS. */
-/** `pid` and every process under it, deepest first. */
-function processTree(pid: number): number[] {
-  const kids = Bun.spawnSync(['pgrep', '-P', String(pid)]).stdout.toString().split('\n').filter(Boolean).map(Number);
-  return [...kids.flatMap(processTree), pid];
-}
-
-/** TERM the whole tree, then KILL whatever is still there after 5 s. */
-async function stopTree(pid: number): Promise<void> {
-  const tree = processTree(pid);
-  for (const p of tree) try { process.kill(p, 'SIGTERM'); } catch {}
-  for (let i = 0; i < 50 && tree.some((p) => { try { process.kill(p, 0); return true; } catch { return false; } }); i++) {
-    await Bun.sleep(100);
-  }
-  for (const p of processTree(pid).concat(tree)) try { process.kill(p, 'SIGKILL'); } catch {}
-}
-
 async function freePort(): Promise<number> {
   const s = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data() {} } });
   const port = s.port;
@@ -145,12 +145,15 @@ async function runGate(work: string, gate: string): Promise<{ ok: boolean; out: 
   const port = await freePort();
   const server = Bun.spawn(['bun', 'run', 'start'], {
     cwd: work, env: { ...process.env, PORT: String(port) }, stdout: 'ignore', stderr: 'ignore',
+    detached: true, // its own process group, so stopGroup reaches every child
   });
   try {
     let up = false;
     const deadline = Date.now() + 30_000;
     while (!up && server.exitCode === null && Date.now() < deadline) {
-      up = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(2000) })
+      const left = deadline - Date.now();
+      if (left <= 0) break;
+      up = await fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(Math.min(2000, left)) })
         .then(async (r) => { await r.body?.cancel(); return true; }, () => false);
       if (!up) await Bun.sleep(500);
     }
@@ -159,10 +162,10 @@ async function runGate(work: string, gate: string): Promise<{ ok: boolean; out: 
     // export, not a prefix: a prefix reaches only the first command of `a && b`.
     return await sh(work, `export PATH="$PWD/node_modules/.bin:$PATH"; ${repointScript(script, port)}`);
   } finally {
-    // `bun run start` is a launcher; a start script that chains (`build && serve`)
-    // leaves the real server as its child, or grandchild. Stop the launcher's whole
-    // process tree, never "whatever listens on the port", which could be anyone's.
-    await stopTree(server.pid);
+    // `bun run start` is a launcher; the real server is its child, grandchild, or a
+    // background job it left running. Stop its process group, never "whatever
+    // listens on the port", which could be anyone's.
+    await stopGroup(server.pid);
   }
 }
 
@@ -398,7 +401,9 @@ for (const app of apps) {
     } else if (app.model === 'dep') {
       const p = join(work, 'package.json');
       const vendored = readFileSync(p, 'utf8').match(/file:\.\/vendor\/nimiq-app-shell-([\d.]+)\.tgz/);
-      if (vendored) await revendor(work, vendored[1]!);
+      // The OLD name comes from origin/main (`from`), not the tree: on a retry in
+      // place the tree's package.json already names the target.
+      if (vendored) await revendor(work, /^v\d/.test(from) ? from.slice(1) : vendored[1]!);
       else writeFileSync(p, readFileSync(p, 'utf8').replace(/(nimiq-app-shell#)v[\d.]+/, `$1${version}`));
       const inst = await sh(work, 'bun install');
       if (!inst.ok) throw new Error(`bun install: ${inst.out.slice(-300)}`);
@@ -495,7 +500,8 @@ for (const app of apps) {
     // Tracked changes, plus only the new files the bump itself made (a vendored
     // tarball and its sha256). `git add -A` here committed nimiq.party's
     // test-results/.last-run.json, written by its test gate.
-    await sh(work, 'git add -u');
+    const addU = await sh(work, 'git add -u');
+    if (!addU.ok) throw new Error(`git add -u: ${addU.out.slice(-200)}`);
     const fresh = stageable(untrackedAtStart, untrackedBeforeGates, (f) => owned.includes(f));
     if (fresh.length) {
       const add = await sh(work, `git add -- ${fresh.map((f) => `'${f.replace(/'/g, `'\\''`)}'`).join(' ')}`);

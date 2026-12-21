@@ -123,6 +123,10 @@ describe('README version text', () => {
     expect(bumpReadmeText('Uses nimiq-app-shell v0.43.1.', 'v0.43.1', 'v0.43.2')).toBe('Uses nimiq-app-shell v0.43.2.');
   });
 
+  test('a file name with the version is left alone', () => {
+    expect(bumpReadmeText('nimiq-app-shell v0.43.1.js', 'v0.43.1', 'v0.43.2')).toBe('nimiq-app-shell v0.43.1.js');
+  });
+
   test('build metadata is left alone', () => {
     expect(bumpReadmeText('nimiq-app-shell v0.43.1+build.1', 'v0.43.1', 'v0.43.2')).toBe('nimiq-app-shell v0.43.1+build.1');
   });
