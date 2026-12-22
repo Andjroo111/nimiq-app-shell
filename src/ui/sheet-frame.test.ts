@@ -28,9 +28,9 @@ describe('SHEET_FRAME_CSS', () => {
   });
 
   test('matches Nimiq Wallet modal geometry, scrim, shadow, close button and motion', () => {
-    // Scrim 60%, shadow 0 4px 28px rgba(0,0,0,.11)
+    // Scrim 60%, shadow 0 4px 20px rgba(0,0,0,.11) (20px, not the Wallet 28px: Android ghost strip, #73)
     expect(SHEET_FRAME_CSS).toContain('60%, transparent');
-    expect(SHEET_FRAME_CSS).toContain('0 4px 28px rgba(0,0,0,.11)');
+    expect(SHEET_FRAME_CSS).toContain('0 4px 20px rgba(0,0,0,.11)');
     // Phone bottom sheet: flush edges, 10px top radius, 96% max-height, overscroll-behavior, safe-area
     expect(SHEET_FRAME_CSS).toContain('align-items:flex-end');
     expect(SHEET_FRAME_CSS).toContain('border-radius:10px 10px 0 0');

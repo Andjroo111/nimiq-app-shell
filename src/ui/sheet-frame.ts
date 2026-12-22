@@ -62,7 +62,9 @@ export const SHEET_FRAME_CSS = `
   padding:24px 20px calc(20px + env(safe-area-inset-bottom, 0px));
   border-radius:10px 10px 0 0;
   background:var(--nq-cc-menu-bg, #fff); color:var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348));
-  box-shadow:var(--nq-cc-menu-shadow, 0 4px 28px rgba(0,0,0,.11));
+  /* 20px blur, not 28: the same blur painted the menu broken on Android Chrome 133
+     (see corner-control .nq-cc-menu); the sheet scrolls with a sticky close button too. */
+  box-shadow:var(--nq-cc-menu-shadow, 0 4px 20px rgba(0,0,0,.11));
   animation:nq-sheet-slide-up 450ms var(--nimiq-ease, cubic-bezier(.25,0,0,1)) both; }
 .nq-sheet-card *, .nq-sheet-card *::before, .nq-sheet-card *::after { box-sizing:border-box; }
 .nq-sheet-head { box-sizing:border-box; display:flex; align-items:center; justify-content:center; gap:8px;
