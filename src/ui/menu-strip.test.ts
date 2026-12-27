@@ -101,13 +101,13 @@ describe('menu icon strip', () => {
     expect(host.querySelector('.nq-cc-strip')!.nextElementSibling!.classList.contains('nq-cc-net-divider')).toBe(true);
   });
 
-  test('dark cell only renders with darkMode option, toggles without closing, and re-reads aria-checked on tap and open', () => {
+  test('dark cell only renders with darkMode option, toggles without closing, and names what a tap does on tap, open and language change', () => {
     const plain = mount({ reportBug: false });
     expect(plain.host.querySelector('.nq-cc-cell-dark')).toBeNull();
 
     let dark = false;
     let toggles = 0;
-    const { host, handle } = mount({
+    const { host, handle, i18n } = mount({
       reportBug: false,
       darkMode: {
         isDark: () => dark,
@@ -116,21 +116,30 @@ describe('menu icon strip', () => {
     });
     const menu = host.querySelector('.nq-cc-menu') as HTMLElement;
     const btn = host.querySelector('.nq-cc-cell-dark') as HTMLButtonElement;
-    expect(btn.getAttribute('role')).toBe('switch');
-    expect(btn.getAttribute('aria-checked')).toBe('false');
+    const sun = () => btn.querySelector('svg.nq-cc-sun') !== null;
+    expect(btn.hasAttribute('aria-checked')).toBe(false);
     expect(btn.textContent).toBe('Dark');
+    expect(sun()).toBe(false);
 
     handle.open();
     btn.click();
     expect(toggles).toBe(1);
-    expect(btn.getAttribute('aria-checked')).toBe('true');
+    expect(btn.textContent).toBe('Light');
+    expect(sun()).toBe(true);
+    expect(btn.querySelectorAll('svg').length).toBe(1);
     expect(menu.hidden).toBe(false);
+
+    i18n.setLanguage('de');
+    expect(btn.textContent).toBe('Hell');
+    i18n.setLanguage('en');
+    expect(btn.textContent).toBe('Light');
 
     // External state change is picked up on next open.
     dark = false;
     handle.close();
     handle.open();
-    expect(btn.getAttribute('aria-checked')).toBe('false');
+    expect(btn.textContent).toBe('Dark');
+    expect(sun()).toBe(false);
   });
 
   test('More cell hides when empty and returns after connecting', () => {

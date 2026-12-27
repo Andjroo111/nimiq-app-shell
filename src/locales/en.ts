@@ -14,6 +14,7 @@ export default {
   'shell.balance': 'Balance',
   'shell.language': 'Language',
   'shell.dark': 'Dark',
+  'shell.light': 'Light',
   'shell.more': 'More',
   'shell.reportShort': 'Report',
   'shell.notConnected': 'Not connected',

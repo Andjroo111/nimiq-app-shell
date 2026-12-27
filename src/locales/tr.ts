@@ -18,6 +18,7 @@ export default {
   "shell.balance": "Bakiye",
   "shell.language": "Dil",
   "shell.dark": "Koyu",
+  "shell.light": "Açık",
   "shell.more": "Daha fazla",
   "shell.reportShort": "Bildir",
   "shell.notConnected": "Bağlı değil",

@@ -18,6 +18,7 @@ export default {
   "shell.balance": "余额",
   "shell.language": "语言",
   "shell.dark": "深色",
+  "shell.light": "浅色",
   "shell.more": "更多",
   "shell.reportShort": "报告",
   "shell.notConnected": "未连接",

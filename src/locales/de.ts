@@ -13,6 +13,7 @@ export default {
   'shell.balance': 'Guthaben',
   'shell.language': 'Sprache',
   'shell.dark': 'Dunkel',
+  'shell.light': 'Hell',
   'shell.more': 'Mehr',
   'shell.reportShort': 'Melden',
   'shell.notConnected': 'Nicht verbunden',

@@ -15,6 +15,7 @@ export default {
   "shell.balance": "बैलेंस",
   "shell.language": "भाषा",
   "shell.dark": "गहरा",
+  "shell.light": "हल्का",
   "shell.more": "और",
   "shell.reportShort": "बताएँ",
   "shell.notConnected": "कनेक्ट नहीं है",

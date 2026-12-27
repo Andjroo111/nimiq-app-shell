@@ -15,6 +15,7 @@ export default {
   "shell.balance": "잔액",
   "shell.language": "언어",
   "shell.dark": "다크",
+  "shell.light": "라이트",
   "shell.more": "더보기",
   "shell.reportShort": "신고",
   "shell.notConnected": "연결되지 않음",

@@ -15,6 +15,7 @@ export default {
   "shell.balance": "Saldo",
   "shell.language": "Bahasa",
   "shell.dark": "Gelap",
+  "shell.light": "Terang",
   "shell.more": "Lainnya",
   "shell.reportShort": "Laporkan",
   "shell.notConnected": "Tidak terhubung",

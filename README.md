@@ -258,9 +258,10 @@ below the strip. Language opens the flag-hex grid directly. **More** holds
 **Show amounts in**, **Open in Nimiq Pay**, host `menuRows`, **Switch
 account**, **Rate this app**, and a quiet Disconnect.
 
-Pass `darkMode: { isDark: () => ..., onToggle: () => ... }` to add the **Dark**
-switch cell to the icon strip (`role="switch"`). `isDark()` is re-read at
-mount, at each menu open, and after each tap, and the menu stays open.
+Pass `darkMode: { isDark: () => ..., onToggle: () => ... }` to add the dark mode
+cell to the icon strip. It names what a tap does: a moon and **Dark** on a light
+site, a sun and **Light** on a dark one. `isDark()` is re-read at mount, at each
+menu open, and after each tap, and the menu stays open.
 
 Inside Nimiq Pay (`wallet.mode === 'miniapp'`) the wallet is ambient, so the
 face collapses to the current-language flag. Omit `wallet` for the same pill in

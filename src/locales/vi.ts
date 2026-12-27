@@ -15,6 +15,7 @@ export default {
   "shell.balance": "Số dư",
   "shell.language": "Ngôn ngữ",
   "shell.dark": "Tối",
+  "shell.light": "Sáng",
   "shell.more": "Thêm",
   "shell.reportShort": "Báo lỗi",
   "shell.notConnected": "Chưa kết nối",

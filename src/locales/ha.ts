@@ -15,6 +15,7 @@ export default {
   "shell.balance": "Ma’auni",
   "shell.language": "Harshe",
   "shell.dark": "Duhu",
+  "shell.light": "Haske",
   "shell.more": "Ƙari",
   "shell.reportShort": "Rahoto",
   "shell.notConnected": "Ba a haɗa ba",

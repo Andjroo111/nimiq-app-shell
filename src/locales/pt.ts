@@ -13,6 +13,7 @@ export default {
   'shell.balance': 'Saldo',
   'shell.language': 'Idioma',
   'shell.dark': 'Escuro',
+  'shell.light': 'Claro',
   'shell.more': 'Mais',
   'shell.reportShort': 'Relatar',
   'shell.notConnected': 'Não conectado',

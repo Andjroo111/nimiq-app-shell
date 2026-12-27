@@ -18,6 +18,7 @@ export default {
   "shell.balance": "Balanse",
   "shell.language": "Wika",
   "shell.dark": "Madilim",
+  "shell.light": "Maliwanag",
   "shell.more": "Higit pa",
   "shell.reportShort": "Ulat",
   "shell.notConnected": "Hindi nakakonekta",
