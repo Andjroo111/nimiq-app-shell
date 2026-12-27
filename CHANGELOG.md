@@ -3,7 +3,7 @@
 Started at v0.35.0. Earlier releases are in the git log (`release:` commits) and in
 docs/NEXT-SESSION.md.
 
-## Unreleased
+## v0.43.4
 
 - The dark mode cell in the menu strip shows what a tap does: a moon and "Dark" on a light site, a sun and "Light" on a dark one, in the same colour as the other icons (it turned blue before). It is now a plain button: `role="switch"` and `aria-checked` are gone, so a test that reads them should read the label. Screen readers hear "Dark mode" or "Light mode". New locale keys `shell.light`, `shell.darkMode` and `shell.lightMode` in all 13 locales.
 - Popup sheet shadow blur is now 20px, down from 28px. A 28px blur painted the wallet menu broken on Android Chrome 133 (#73), and the sheet scrolls with a sticky close button the same way. Hosts that set `--nq-cc-menu-shadow` are unchanged.

@@ -936,10 +936,10 @@ button.nq-cc-name:focus-visible { outline:2px solid var(--nq-cc-accent, var(--ni
 .nq-cc-cell[hidden] { display:none; }
 .nq-cc-cell:hover { background:var(--nq-cc-menu-hover, rgba(31,35,72,.06)); }
 .nq-cc-cell:focus-visible { outline:2px solid var(--nq-cc-accent, var(--nimiq-light-blue, #0582ca)); outline-offset:-2px; }
-.nq-cc-cell-dark[aria-checked="true"] { color:var(--nq-cc-accent, var(--nimiq-light-blue, #0582ca)); }
 .nq-cc-cell-icon { display:flex; align-items:center; justify-content:center; height:24px; flex:none; }
 .nq-cc-cell-icon svg { display:block; width:18px; height:18px; }
 .nq-cc-cell-lang .nq-cc-cell-icon svg { width:24px; height:21.6px; }
+.nq-cc-cell-dark .nq-cc-cell-icon svg.nq-cc-sun { width:21px; height:21px; }
 .nq-cc-cell-report .nq-cc-cell-icon svg { width:18.9px; height:17.5px; }
 .nq-cc-cell-more .nq-cc-cell-icon svg { width:19.5px; height:18px; }
 .nq-cc-cell-label { max-width:100%; font-size:11.5px; font-weight:600; line-height:1.45;
@@ -1112,7 +1112,9 @@ button.nq-al-row:focus-visible { outline:2px solid var(--nq-cc-accent, var(--nim
   padding:24px 20px calc(20px + env(safe-area-inset-bottom, 0px));
   border-radius:10px 10px 0 0;
   background:var(--nq-cc-menu-bg, #fff); color:var(--nq-cc-menu-fg, var(--nimiq-blue, #1f2348));
-  box-shadow:var(--nq-cc-menu-shadow, 0 4px 28px rgba(0,0,0,.11));
+  /* 20px blur, not 28: the same blur painted the menu broken on Android Chrome 133
+     (see corner-control .nq-cc-menu); the sheet scrolls with a sticky close button too. */
+  box-shadow:var(--nq-cc-menu-shadow, 0 4px 20px rgba(0,0,0,.11));
   animation:nq-sheet-slide-up 450ms var(--nimiq-ease, cubic-bezier(.25,0,0,1)) both; }
 .nq-sheet-card *, .nq-sheet-card *::before, .nq-sheet-card *::after { box-sizing:border-box; }
 .nq-sheet-head { box-sizing:border-box; display:flex; align-items:center; justify-content:center; gap:8px;
