@@ -101,6 +101,19 @@ describe('menu icon strip', () => {
     expect(host.querySelector('.nq-cc-strip')!.nextElementSibling!.classList.contains('nq-cc-net-divider')).toBe(true);
   });
 
+  test('dark cell follows a host that switches just after the tap (Vue, React)', async () => {
+    let dark = false;
+    const { host, handle } = mount({
+      darkMode: { isDark: () => dark, onToggle: () => { queueMicrotask(() => { dark = !dark; }); } },
+    });
+    handle.open();
+    const btn = host.querySelector('.nq-cc-cell-dark') as HTMLButtonElement;
+    btn.click();
+    await new Promise((done) => setTimeout(done, 5));
+    expect(btn.textContent).toBe('Light');
+    expect(btn.querySelector('svg.nq-cc-sun')).not.toBeNull();
+  });
+
   test('dark cell only renders with darkMode option, toggles without closing, and names what a tap does on tap, open and language change', () => {
     const plain = mount({ reportBug: false });
     expect(plain.host.querySelector('.nq-cc-cell-dark')).toBeNull();

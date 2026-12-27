@@ -398,8 +398,8 @@ export interface CornerControlOptions {
   /** Optional dark-mode cell in the menu icon strip: moon and "Dark" on a light
    *  site, sun and "Light" on a dark one. Hidden when absent.
    *  `isDark()` is re-read at mount, at each menu open, after each tap, and on a
-   *  language change; the menu stays open when toggled. `onToggle` must switch
-   *  the theme before it returns, or the cell keeps the old icon until reopened. */
+   *  language change; the menu stays open when toggled. A theme that
+   *  switches later than the next tick shows once the menu is reopened. */
   darkMode?: { isDark(): boolean; onToggle(): void };
   /** Make the control wear the HOST's brand: eleven semantic tokens (font, the
    *  Connect colour, the act colour, their two label colours, surface, text,
@@ -2254,6 +2254,8 @@ export function mountMiniWallet(
     darkCell.addEventListener('click', () => {
       options.darkMode!.onToggle();
       syncDark();
+      // A Vue or React host updates its state after this tap, so read once more.
+      setTimeout(syncDark, 0);
     });
   }
   function syncDark(): void {

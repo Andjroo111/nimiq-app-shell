@@ -261,8 +261,8 @@ account**, **Rate this app**, and a quiet Disconnect.
 Pass `darkMode: { isDark: () => ..., onToggle: () => ... }` to add the dark mode
 cell to the icon strip. It names what a tap does: a moon and **Dark** on a light
 site, a sun and **Light** on a dark one. `isDark()` is re-read at mount, at each
-menu open, after each tap, and on a language change. The menu stays open.
-`onToggle` must switch the theme before it returns.
+menu open, after each tap, and on a language change. The menu stays open. A theme that
+switches later than the next tick shows once the menu is reopened.
 
 Inside Nimiq Pay (`wallet.mode === 'miniapp'`) the wallet is ambient, so the
 face collapses to the current-language flag. Omit `wallet` for the same pill in
