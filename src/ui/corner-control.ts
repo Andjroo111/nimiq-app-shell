@@ -2253,10 +2253,11 @@ export function mountMiniWallet(
     darkLabel = el('span', 'nq-cc-cell-label', darkCell);
     darkCell.addEventListener('click', () => {
       options.darkMode!.onToggle();
-      syncDark();
+      // A host that remounts the menu on a theme change has removed this one.
+      const reread = (): void => { if (root.isConnected) syncDark(); };
+      reread();
       // A Vue or React host updates its state after this tap, so read once more.
-      // A host that remounts the menu on a theme change has already removed this one.
-      setTimeout(() => { if (root.isConnected) syncDark(); }, 0);
+      setTimeout(reread, 0);
     });
   }
   function syncDark(): void {
