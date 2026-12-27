@@ -2255,7 +2255,8 @@ export function mountMiniWallet(
       options.darkMode!.onToggle();
       syncDark();
       // A Vue or React host updates its state after this tap, so read once more.
-      setTimeout(syncDark, 0);
+      // A host that remounts the menu on a theme change has already removed this one.
+      setTimeout(() => { if (root.isConnected) syncDark(); }, 0);
     });
   }
   function syncDark(): void {

@@ -114,6 +114,18 @@ describe('menu icon strip', () => {
     expect(btn.querySelector('svg.nq-cc-sun')).not.toBeNull();
   });
 
+  test('a menu removed by its own dark tap does not ask the host again', async () => {
+    let reads = 0;
+    const { host, handle } = mount({
+      darkMode: { isDark: () => { reads += 1; return false; }, onToggle: () => { queueMicrotask(() => handle.destroy()); } },
+    });
+    handle.open();
+    (host.querySelector('.nq-cc-cell-dark') as HTMLButtonElement).click();
+    const before = reads;
+    await new Promise((done) => setTimeout(done, 5));
+    expect(reads).toBe(before);
+  });
+
   test('dark cell only renders with darkMode option, toggles without closing, and names what a tap does on tap, open and language change', () => {
     const plain = mount({ reportBug: false });
     expect(plain.host.querySelector('.nq-cc-cell-dark')).toBeNull();
