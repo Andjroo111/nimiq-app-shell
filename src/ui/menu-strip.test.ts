@@ -134,11 +134,15 @@ describe('menu icon strip', () => {
     expect(btn.getAttribute('aria-label')).toBe('Light mode');
     const report = host.querySelector('.nq-cc-cell-report')!;
     expect(getComputedStyle(btn).color).toBe(getComputedStyle(report).color);
+    for (const part of btn.querySelectorAll('svg [fill], svg [stroke]')) {
+      expect(part.getAttribute('fill')).toBe('currentColor');
+      expect(part.getAttribute('stroke') ?? 'currentColor').toBe('currentColor');
+    }
     expect(menu.hidden).toBe(false);
 
     i18n.setLanguage('de');
     expect(btn.textContent).toBe('Hell');
-    expect(btn.getAttribute('aria-label')).toBe('Heller Modus');
+    expect(btn.getAttribute('aria-label')).toBe('Hellmodus');
     i18n.setLanguage('en');
     expect(btn.textContent).toBe('Light');
 
