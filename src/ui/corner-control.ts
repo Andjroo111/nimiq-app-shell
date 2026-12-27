@@ -7,7 +7,7 @@
 // wallet-verbatim action bar (Receive quiet left ↓ / Send light-blue right ↑ /
 // bare QR-scan glyph), the address hidden BEHIND Receive (QR + 3×3 tap-to-copy
 // grid with the wallet Copyable's blue-holds-until-blur states), and a bottom
-// icon strip (Language, optional Dark switch, Report, and More). Language opens
+// icon strip (Language, optional Dark / Light button, Report, and More). Language opens
 // the flag-hex grid directly; More holds "Show amounts in", "Open in Nimiq
 // Pay", host menuRows, "Switch account", "Rate this app", and a quiet
 // Disconnect. A network row appears below the strip ONLY on testnet. Inside
@@ -395,9 +395,11 @@ export interface CornerControlOptions {
    *  the person to connect first, with what they typed kept. Shown in Nimiq
    *  Pay too, like Report a bug, where the ambient account signs. */
   rateApp?: RateAppOptions | false;
-  /** Optional dark-mode switch cell in the menu icon strip. Hidden when absent.
-   *  `isDark()` is re-read at mount, at each menu open, and after each tap; the
-   *  menu stays open when toggled. */
+  /** Optional dark-mode cell in the menu icon strip: moon and "Dark" on a light
+   *  site, sun and "Light" on a dark one. Hidden when absent.
+   *  `isDark()` is re-read at mount, at each menu open, after each tap, and on a
+   *  language change; the menu stays open when toggled. A theme that
+   *  switches later than the next tick shows once the menu is reopened. */
   darkMode?: { isDark(): boolean; onToggle(): void };
   /** Make the control wear the HOST's brand: eleven semantic tokens (font, the
    *  Connect colour, the act colour, their two label colours, surface, text,
@@ -1318,10 +1320,10 @@ button.nq-cc-name:focus-visible { outline:2px solid var(--nq-cc-accent, var(--ni
 .nq-cc-cell[hidden] { display:none; }
 .nq-cc-cell:hover { background:var(--nq-cc-menu-hover, rgba(31,35,72,.06)); }
 .nq-cc-cell:focus-visible { outline:2px solid var(--nq-cc-accent, var(--nimiq-light-blue, #0582ca)); outline-offset:-2px; }
-.nq-cc-cell-dark[aria-checked="true"] { color:var(--nq-cc-accent, var(--nimiq-light-blue, #0582ca)); }
 .nq-cc-cell-icon { display:flex; align-items:center; justify-content:center; height:24px; flex:none; }
 .nq-cc-cell-icon svg { display:block; width:18px; height:18px; }
 .nq-cc-cell-lang .nq-cc-cell-icon svg { width:24px; height:21.6px; }
+.nq-cc-cell-dark .nq-cc-cell-icon svg.nq-cc-sun { width:21px; height:21px; }
 .nq-cc-cell-report .nq-cc-cell-icon svg { width:18.9px; height:17.5px; }
 .nq-cc-cell-more .nq-cc-cell-icon svg { width:19.5px; height:18px; }
 .nq-cc-cell-label { max-width:100%; font-size:11.5px; font-weight:600; line-height:1.45;
@@ -1480,6 +1482,11 @@ const CARET =
 const MOON_ICON =
   '<svg viewBox="0 0 12 12" aria-hidden="true">' +
   '<path fill="currentColor" d="M4.252.295A.214.214 0 003.98.014 6.18 6.18 0 000 5.792 6.21 6.21 0 006.208 12a6.18 6.18 0 005.778-3.979.214.214 0 00-.281-.273c-.64.263-1.34.399-2.072.399-3.19 0-5.78-2.59-5.78-5.78 0-.732.136-1.432.4-2.071"/></svg>';
+
+/** Shown on a dark site, where a tap goes light (Andrew's pick, 2026-12-26). */
+const SUN_ICON =
+  '<svg class="nq-cc-sun" viewBox="0 0 24 24" aria-hidden="true"><circle fill="currentColor" cx="12" cy="12" r="5.6"/>' +
+  '<path fill="currentColor" stroke="currentColor" stroke-width=".8" stroke-linejoin="round" d="M10.03 4.66L12 .6l1.97 4.06zM15.8 5.42l4.26-1.48-1.48 4.26zM19.34 10.03L23.4 12l-4.06 1.97zM18.58 15.8l1.48 4.26-4.26-1.48zM13.97 19.34L12 23.4l-1.97-4.06zM8.2 18.58l-4.26 1.48 1.48-4.26zM4.66 13.97L.6 12l4.06-1.97zM5.42 8.2L3.94 3.94 8.2 5.42z"/></svg>';
 
 const GEAR_ICON =
   '<svg viewBox="0 0 13 12" aria-hidden="true">' +
@@ -2233,26 +2240,32 @@ export function mountMiniWallet(
   const langValue = el('span', 'nq-cc-cell-label', langCell);
   langCell.addEventListener('click', () => openLang(false));
 
-  // 2. Dark switch cell (only when option is passed)
+  // 2. Dark / Light cell (only when option is passed). It names what a tap does:
+  // moon and "Dark" on a light site, sun and "Light" on a dark one.
   let darkCell: HTMLButtonElement | null = null;
+  let darkIcon: HTMLElement | null = null;
+  let darkLabel: HTMLElement | null = null;
   if (options.darkMode) {
     darkCell = el('button', 'nq-cc-cell nq-cc-cell-dark', strip);
     darkCell.type = 'button';
-    darkCell.setAttribute('role', 'switch');
-    darkCell.setAttribute('aria-checked', String(!!options.darkMode.isDark()));
-    const darkIcon = el('span', 'nq-cc-cell-icon', darkCell);
+    darkIcon = el('span', 'nq-cc-cell-icon', darkCell);
     darkIcon.setAttribute('aria-hidden', 'true');
-    darkIcon.insertAdjacentHTML('beforeend', MOON_ICON);
-    const darkLabel = el('span', 'nq-cc-cell-label', darkCell);
-    tNode(darkLabel, 'shell.dark');
+    darkLabel = el('span', 'nq-cc-cell-label', darkCell);
     darkCell.addEventListener('click', () => {
       options.darkMode!.onToggle();
-      syncDark();
+      // A host that remounts the menu on a theme change has removed this one.
+      const reread = (): void => { if (root.isConnected) syncDark(); };
+      reread();
+      // A Vue or React host updates its state after this tap, so read once more.
+      setTimeout(reread, 0);
     });
   }
   function syncDark(): void {
-    if (!darkCell || !options.darkMode) return;
-    darkCell.setAttribute('aria-checked', String(!!options.darkMode.isDark()));
+    if (!darkCell || !darkIcon || !darkLabel || !options.darkMode) return;
+    const isDark = !!options.darkMode.isDark();
+    darkIcon.innerHTML = isDark ? SUN_ICON : MOON_ICON;
+    darkLabel.textContent = i18n.t(isDark ? 'shell.light' : 'shell.dark');
+    darkCell.setAttribute('aria-label', i18n.t(isDark ? 'shell.lightMode' : 'shell.darkMode'));
   }
 
   // 3. Report cell (only when reportBug resolves; ungated by wallet state)
@@ -3899,6 +3912,7 @@ export function mountMiniWallet(
     : () => { /* language-only: no wallet to subscribe to */ };
   const unsubLang = i18n.onChange(() => {
     applyLang();
+    syncDark();
     sendPendingLabel.textContent = i18n.t(sendPendingKey);
     if (cashlinkErrorKey) cashlinkError.textContent = i18n.t(cashlinkErrorKey);
     renderSendHint();

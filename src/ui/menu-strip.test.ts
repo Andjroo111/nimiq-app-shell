@@ -101,14 +101,40 @@ describe('menu icon strip', () => {
     expect(host.querySelector('.nq-cc-strip')!.nextElementSibling!.classList.contains('nq-cc-net-divider')).toBe(true);
   });
 
-  test('dark cell only renders with darkMode option, toggles without closing, and re-reads aria-checked on tap and open', () => {
+  test('dark cell follows a host that switches just after the tap (Vue, React)', async () => {
+    let dark = false;
+    const { host, handle } = mount({
+      darkMode: { isDark: () => dark, onToggle: () => { queueMicrotask(() => { dark = !dark; }); } },
+    });
+    handle.open();
+    const btn = host.querySelector('.nq-cc-cell-dark') as HTMLButtonElement;
+    btn.click();
+    await new Promise((done) => setTimeout(done, 5));
+    expect(btn.textContent).toBe('Light');
+    expect(btn.querySelector('svg.nq-cc-sun')).not.toBeNull();
+  });
+
+  for (const [when, run] of [['during', (f: () => void) => f()], ['just after', queueMicrotask]] as const) {
+    test(`a menu removed ${when} its own dark tap does not ask the host again`, async () => {
+      let reads = 0;
+      const { host, handle } = mount({
+        darkMode: { isDark: () => { reads += 1; return false; }, onToggle: () => { reads = 0; run(() => { handle.destroy(); reads = 0; }); } },
+      });
+      handle.open();
+      (host.querySelector('.nq-cc-cell-dark') as HTMLButtonElement).click();
+      await new Promise((done) => setTimeout(done, 5));
+      expect(reads).toBe(0);
+    });
+  }
+
+  test('dark cell only renders with darkMode option, toggles without closing, and names what a tap does on tap, open and language change', () => {
     const plain = mount({ reportBug: false });
     expect(plain.host.querySelector('.nq-cc-cell-dark')).toBeNull();
 
     let dark = false;
     let toggles = 0;
-    const { host, handle } = mount({
-      reportBug: false,
+    const { host, handle, i18n } = mount({
+      reportBug: () => {},
       darkMode: {
         isDark: () => dark,
         onToggle: () => { toggles += 1; dark = !dark; },
@@ -116,21 +142,43 @@ describe('menu icon strip', () => {
     });
     const menu = host.querySelector('.nq-cc-menu') as HTMLElement;
     const btn = host.querySelector('.nq-cc-cell-dark') as HTMLButtonElement;
-    expect(btn.getAttribute('role')).toBe('switch');
-    expect(btn.getAttribute('aria-checked')).toBe('false');
+    const sun = () => btn.querySelector('svg.nq-cc-sun') !== null;
+    const moon = () => btn.querySelector('svg')!.getAttribute('viewBox') === '0 0 12 12';
+    expect(btn.hasAttribute('aria-checked')).toBe(false);
+    expect(btn.hasAttribute('role')).toBe(false);
+    expect(btn.getAttribute('aria-label')).toBe('Dark mode');
+    expect(moon()).toBe(true);
     expect(btn.textContent).toBe('Dark');
+    expect(sun()).toBe(false);
 
     handle.open();
     btn.click();
     expect(toggles).toBe(1);
-    expect(btn.getAttribute('aria-checked')).toBe('true');
+    expect(btn.textContent).toBe('Light');
+    expect(sun()).toBe(true);
+    expect(btn.querySelectorAll('svg').length).toBe(1);
+    expect(btn.getAttribute('aria-label')).toBe('Light mode');
+    const report = host.querySelector('.nq-cc-cell-report')!;
+    expect(getComputedStyle(btn).color).toBe(getComputedStyle(report).color);
+    for (const part of btn.querySelectorAll('svg [fill], svg [stroke]')) {
+      expect(part.getAttribute('fill')).toBe('currentColor');
+      expect(part.getAttribute('stroke') ?? 'currentColor').toBe('currentColor');
+    }
     expect(menu.hidden).toBe(false);
+
+    i18n.setLanguage('de');
+    expect(btn.textContent).toBe('Hell');
+    expect(btn.getAttribute('aria-label')).toBe('Hellmodus');
+    i18n.setLanguage('en');
+    expect(btn.textContent).toBe('Light');
 
     // External state change is picked up on next open.
     dark = false;
     handle.close();
     handle.open();
-    expect(btn.getAttribute('aria-checked')).toBe('false');
+    expect(btn.textContent).toBe('Dark');
+    expect(sun()).toBe(false);
+    expect(moon()).toBe(true);
   });
 
   test('More cell hides when empty and returns after connecting', () => {

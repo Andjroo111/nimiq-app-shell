@@ -252,15 +252,17 @@ The face shows wallet state: outline **Connect wallet ▾**, then identicon +
 short label once connected. Everything else lives one click away in a single
 menu. The main view holds the signed-out Connect section or the wallet block
 (with Receive / Send and the address behind Receive), identity rows, Other
-chains (EVM), and a bottom icon strip with Language, an optional **Dark**
-switch, Report, and **More**. On testnet, the Network / Testnet badge stays
+chains (EVM), and a bottom icon strip with Language, an optional **Dark** /
+**Light** button, Report, and **More**. On testnet, the Network / Testnet badge stays
 below the strip. Language opens the flag-hex grid directly. **More** holds
 **Show amounts in**, **Open in Nimiq Pay**, host `menuRows`, **Switch
 account**, **Rate this app**, and a quiet Disconnect.
 
-Pass `darkMode: { isDark: () => ..., onToggle: () => ... }` to add the **Dark**
-switch cell to the icon strip (`role="switch"`). `isDark()` is re-read at
-mount, at each menu open, and after each tap, and the menu stays open.
+Pass `darkMode: { isDark: () => ..., onToggle: () => ... }` to add the dark mode
+cell to the icon strip. It names what a tap does: a moon and **Dark** on a light
+site, a sun and **Light** on a dark one. `isDark()` is re-read at mount, at each
+menu open, after each tap, and on a language change. The menu stays open. A theme that
+switches later than the next tick shows once the menu is reopened.
 
 Inside Nimiq Pay (`wallet.mode === 'miniapp'`) the wallet is ambient, so the
 face collapses to the current-language flag. Omit `wallet` for the same pill in
