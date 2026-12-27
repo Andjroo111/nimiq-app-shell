@@ -16,6 +16,8 @@ export default {
   "shell.language": "Bahasa",
   "shell.dark": "Gelap",
   "shell.light": "Terang",
+  "shell.darkMode": "Mode gelap",
+  "shell.lightMode": "Mode terang",
   "shell.more": "Lainnya",
   "shell.reportShort": "Laporkan",
   "shell.notConnected": "Tidak terhubung",

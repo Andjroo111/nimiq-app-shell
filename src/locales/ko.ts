@@ -16,6 +16,8 @@ export default {
   "shell.language": "언어",
   "shell.dark": "다크",
   "shell.light": "라이트",
+  "shell.darkMode": "다크 모드",
+  "shell.lightMode": "라이트 모드",
   "shell.more": "더보기",
   "shell.reportShort": "신고",
   "shell.notConnected": "연결되지 않음",

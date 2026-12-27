@@ -19,6 +19,8 @@ export default {
   "shell.language": "Dil",
   "shell.dark": "Koyu",
   "shell.light": "Açık",
+  "shell.darkMode": "Koyu mod",
+  "shell.lightMode": "Açık mod",
   "shell.more": "Daha fazla",
   "shell.reportShort": "Bildir",
   "shell.notConnected": "Bağlı değil",

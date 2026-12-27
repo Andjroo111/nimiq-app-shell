@@ -7,7 +7,7 @@
 // wallet-verbatim action bar (Receive quiet left ↓ / Send light-blue right ↑ /
 // bare QR-scan glyph), the address hidden BEHIND Receive (QR + 3×3 tap-to-copy
 // grid with the wallet Copyable's blue-holds-until-blur states), and a bottom
-// icon strip (Language, optional Dark switch, Report, and More). Language opens
+// icon strip (Language, optional Dark / Light button, Report, and More). Language opens
 // the flag-hex grid directly; More holds "Show amounts in", "Open in Nimiq
 // Pay", host menuRows, "Switch account", "Rate this app", and a quiet
 // Disconnect. A network row appears below the strip ONLY on testnet. Inside
@@ -397,8 +397,9 @@ export interface CornerControlOptions {
   rateApp?: RateAppOptions | false;
   /** Optional dark-mode cell in the menu icon strip: moon and "Dark" on a light
    *  site, sun and "Light" on a dark one. Hidden when absent.
-   *  `isDark()` is re-read at mount, at each menu open, and after each tap; the
-   *  menu stays open when toggled. */
+   *  `isDark()` is re-read at mount, at each menu open, after each tap, and on a
+   *  language change; the menu stays open when toggled. `onToggle` must switch
+   *  the theme before it returns, or the cell keeps the old icon until reopened. */
   darkMode?: { isDark(): boolean; onToggle(): void };
   /** Make the control wear the HOST's brand: eleven semantic tokens (font, the
    *  Connect colour, the act colour, their two label colours, surface, text,
@@ -1322,7 +1323,7 @@ button.nq-cc-name:focus-visible { outline:2px solid var(--nq-cc-accent, var(--ni
 .nq-cc-cell-icon { display:flex; align-items:center; justify-content:center; height:24px; flex:none; }
 .nq-cc-cell-icon svg { display:block; width:18px; height:18px; }
 .nq-cc-cell-lang .nq-cc-cell-icon svg { width:24px; height:21.6px; }
-.nq-cc-cell-dark .nq-cc-cell-icon svg.nq-cc-sun { width:22px; height:22px; }
+.nq-cc-cell-dark .nq-cc-cell-icon svg.nq-cc-sun { width:21px; height:21px; }
 .nq-cc-cell-report .nq-cc-cell-icon svg { width:18.9px; height:17.5px; }
 .nq-cc-cell-more .nq-cc-cell-icon svg { width:19.5px; height:18px; }
 .nq-cc-cell-label { max-width:100%; font-size:11.5px; font-weight:600; line-height:1.45;
@@ -2241,10 +2242,11 @@ export function mountMiniWallet(
 
   // 2. Dark / Light cell (only when option is passed). It names what a tap does:
   // moon and "Dark" on a light site, sun and "Light" on a dark one.
+  let darkCell: HTMLButtonElement | null = null;
   let darkIcon: HTMLElement | null = null;
   let darkLabel: HTMLElement | null = null;
   if (options.darkMode) {
-    const darkCell = el('button', 'nq-cc-cell nq-cc-cell-dark', strip);
+    darkCell = el('button', 'nq-cc-cell nq-cc-cell-dark', strip);
     darkCell.type = 'button';
     darkIcon = el('span', 'nq-cc-cell-icon', darkCell);
     darkIcon.setAttribute('aria-hidden', 'true');
@@ -2255,10 +2257,11 @@ export function mountMiniWallet(
     });
   }
   function syncDark(): void {
-    if (!darkIcon || !darkLabel || !options.darkMode) return;
+    if (!darkCell || !darkIcon || !darkLabel || !options.darkMode) return;
     const isDark = !!options.darkMode.isDark();
     darkIcon.innerHTML = isDark ? SUN_ICON : MOON_ICON;
     darkLabel.textContent = i18n.t(isDark ? 'shell.light' : 'shell.dark');
+    darkCell.setAttribute('aria-label', i18n.t(isDark ? 'shell.lightMode' : 'shell.darkMode'));
   }
 
   // 3. Report cell (only when reportBug resolves; ungated by wallet state)
@@ -2565,7 +2568,7 @@ export function mountMiniWallet(
    *  on an account change, which can add or remove the More cell while open. */
   function syncLanguageOnly(): void {
     const only = root.dataset.mode === 'miniapp' && !evmSection?.hasContent() && options.network !== 'test'
-      && !options.darkMode && !reportCell && moreCell.hidden;
+      && !darkCell && !reportCell && moreCell.hidden;
     if (only) openLang(true);
     else if (langBack.hidden) { closeLang(false); langBack.hidden = false; }
   }

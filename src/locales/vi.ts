@@ -16,6 +16,8 @@ export default {
   "shell.language": "Ngôn ngữ",
   "shell.dark": "Tối",
   "shell.light": "Sáng",
+  "shell.darkMode": "Chế độ tối",
+  "shell.lightMode": "Chế độ sáng",
   "shell.more": "Thêm",
   "shell.reportShort": "Báo lỗi",
   "shell.notConnected": "Chưa kết nối",

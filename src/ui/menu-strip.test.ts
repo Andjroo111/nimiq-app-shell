@@ -108,7 +108,7 @@ describe('menu icon strip', () => {
     let dark = false;
     let toggles = 0;
     const { host, handle, i18n } = mount({
-      reportBug: false,
+      reportBug: () => {},
       darkMode: {
         isDark: () => dark,
         onToggle: () => { toggles += 1; dark = !dark; },
@@ -117,7 +117,11 @@ describe('menu icon strip', () => {
     const menu = host.querySelector('.nq-cc-menu') as HTMLElement;
     const btn = host.querySelector('.nq-cc-cell-dark') as HTMLButtonElement;
     const sun = () => btn.querySelector('svg.nq-cc-sun') !== null;
+    const moon = () => btn.querySelector('svg')!.getAttribute('viewBox') === '0 0 12 12';
     expect(btn.hasAttribute('aria-checked')).toBe(false);
+    expect(btn.hasAttribute('role')).toBe(false);
+    expect(btn.getAttribute('aria-label')).toBe('Dark mode');
+    expect(moon()).toBe(true);
     expect(btn.textContent).toBe('Dark');
     expect(sun()).toBe(false);
 
@@ -127,10 +131,14 @@ describe('menu icon strip', () => {
     expect(btn.textContent).toBe('Light');
     expect(sun()).toBe(true);
     expect(btn.querySelectorAll('svg').length).toBe(1);
+    expect(btn.getAttribute('aria-label')).toBe('Light mode');
+    const report = host.querySelector('.nq-cc-cell-report')!;
+    expect(getComputedStyle(btn).color).toBe(getComputedStyle(report).color);
     expect(menu.hidden).toBe(false);
 
     i18n.setLanguage('de');
     expect(btn.textContent).toBe('Hell');
+    expect(btn.getAttribute('aria-label')).toBe('Heller Modus');
     i18n.setLanguage('en');
     expect(btn.textContent).toBe('Light');
 
@@ -140,6 +148,7 @@ describe('menu icon strip', () => {
     handle.open();
     expect(btn.textContent).toBe('Dark');
     expect(sun()).toBe(false);
+    expect(moon()).toBe(true);
   });
 
   test('More cell hides when empty and returns after connecting', () => {

@@ -19,6 +19,8 @@ export default {
   "shell.language": "语言",
   "shell.dark": "深色",
   "shell.light": "浅色",
+  "shell.darkMode": "深色模式",
+  "shell.lightMode": "浅色模式",
   "shell.more": "更多",
   "shell.reportShort": "报告",
   "shell.notConnected": "未连接",

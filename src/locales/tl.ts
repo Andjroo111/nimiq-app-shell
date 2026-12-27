@@ -19,6 +19,8 @@ export default {
   "shell.language": "Wika",
   "shell.dark": "Madilim",
   "shell.light": "Maliwanag",
+  "shell.darkMode": "Madilim na mode",
+  "shell.lightMode": "Maliwanag na mode",
   "shell.more": "Higit pa",
   "shell.reportShort": "Ulat",
   "shell.notConnected": "Hindi nakakonekta",

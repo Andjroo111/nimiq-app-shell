@@ -16,6 +16,8 @@ export default {
   "shell.language": "भाषा",
   "shell.dark": "गहरा",
   "shell.light": "हल्का",
+  "shell.darkMode": "गहरा मोड",
+  "shell.lightMode": "हल्का मोड",
   "shell.more": "और",
   "shell.reportShort": "बताएँ",
   "shell.notConnected": "कनेक्ट नहीं है",

@@ -14,6 +14,8 @@ export default {
   'shell.language': 'Idioma',
   'shell.dark': 'Escuro',
   'shell.light': 'Claro',
+  'shell.darkMode': 'Modo escuro',
+  'shell.lightMode': 'Modo claro',
   'shell.more': 'Mais',
   'shell.reportShort': 'Relatar',
   'shell.notConnected': 'Não conectado',

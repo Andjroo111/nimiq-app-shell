@@ -16,6 +16,8 @@ export default {
   "shell.language": "Harshe",
   "shell.dark": "Duhu",
   "shell.light": "Haske",
+  "shell.darkMode": "Yanayin duhu",
+  "shell.lightMode": "Yanayin haske",
   "shell.more": "Ƙari",
   "shell.reportShort": "Rahoto",
   "shell.notConnected": "Ba a haɗa ba",
