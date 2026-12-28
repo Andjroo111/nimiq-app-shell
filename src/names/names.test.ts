@@ -47,7 +47,7 @@ describe('nameQuery', () => {
   test('a query is at least 5 characters, so the prefix in the docs is one that can answer', () => {
     expect(nameQuery('gast')).toBeNull();
     expect(nameQuery('gasto')).toBe('gasto');
-    for (const path of ['../../README.md', '../ui/name-lookup.ts']) {
+    for (const path of ['../../README.md', '../../docs/REFERENCE.md', '../ui/name-lookup.ts']) {
       expect(readFileSync(join(import.meta.dir, path), 'utf8')).not.toContain('`gast`');
     }
   });
@@ -126,11 +126,11 @@ describe('what the docs say about the resolvers', () => {
     for (const name of imported) expect(declared[name]).toBeDefined();
   });
 
-  test('the README and the code state it, and nothing calls them independent', () => {
-    const readme = read('../../README.md').replace(/\s+/g, ' ');
-    expect(readme).toContain('Both resolvers are run by one operator');
-    expect(readme).toContain("a found answer rests on that operator's honesty");
-    expect(readme).not.toContain('two independent resolvers');
+  test('the reference and the code state it, and nothing calls them independent', () => {
+    const reference = read('../../docs/REFERENCE.md').replace(/\s+/g, ' ');
+    expect(reference).toContain('Both resolvers are run by one operator');
+    expect(reference).toContain("a found answer rests on that operator's honesty");
+    expect(reference).not.toContain('two independent resolvers');
     const code = read('index.ts').replace(/\s*\n\s*\*?\s*/g, ' ');
     expect(code).toContain("A found NNS answer rests on one operator's honesty");
   });
